@@ -2374,7 +2374,8 @@ int main(int argc, char **argv)
     /* --late-load will expose a root process to vivo's vr sys_exit probe;
      * neutralise it before uid/euid become zero so the task is not killed
      * halfway through the remaining credential writes. */
-    if (late_load && late_zero_sys_exit_funcs(slide, filter, cpus) != 0)
+    if (late_load && late_load_prereqs() &&
+        late_zero_sys_exit_funcs(slide, filter, cpus) != 0)
         sb_log("[*] early sys_exit neutralise failed (late-load may fail)\n");
 
     /* Verified in-place cred edits via sock_ofree (each word is the 32-bit

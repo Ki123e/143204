@@ -226,6 +226,14 @@ static int late_module_live(void)
     return live;
 }
 
+static int late_load_prereqs(void)
+{
+    if (!g_late_ksud[0])
+        return 0;
+    return access(LATE_KSYMS_RAW, R_OK) == 0 ||
+           access(LATE_KSYMS_RAW_ALT, R_OK) == 0;
+}
+
 /* Convert our 3-column ksyms.txt (addr type name) or upstream 2-column
  * ksyms (addr name) into a live /proc/kallsyms-format file for this boot. */
 static int late_build_live_kallsyms(uint64_t slide)
@@ -769,6 +777,10 @@ static int late_load_attempt(uint64_t slide, const struct sock_filter *filter,
 
     if (!g_late_ksud[0]) {
         sb_log("[*] late-load skipped: no manager/ksud\n");
+        return -1;
+    }
+    if (!late_load_prereqs()) {
+        sb_log("[*] late-load skipped: ksyms_raw.txt missing\n");
         return -1;
     }
     if (late_module_live()) {
