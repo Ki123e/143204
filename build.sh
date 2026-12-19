@@ -28,6 +28,8 @@ for m in re.finditer(
                next((u for u in urls if u.startswith("android-ndk-")), None))
     if not url or any(tag in url.lower() for tag in ("beta", "rc", "alpha")):
         continue
+    if not url.startswith("http"):
+        url = "https://dl.google.com/android/repository/" + url
     key = tuple(int(x) for x in re.findall(r"\d+", version))
     if best is None or key > best[0]:
         best = (key, version, url)
