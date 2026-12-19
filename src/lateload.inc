@@ -687,6 +687,52 @@ static int late_ksu_late_load(void)
     return late_module_live();
 }
 
+static int late_run_ksud_arg(const char *arg)
+{
+    pid_t pid = fork();
+    int st = 0, t;
+
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        execl(g_late_ksud, g_late_ksud, arg, (char *)NULL);
+        _exit(127);
+    }
+    for (t = 0; t < 150; t++) {
+        pid_t w = waitpid(pid, &st, WNOHANG);
+
+        if (w == pid)
+            return WIFEXITED(st) ? WEXITSTATUS(st) : -2;
+        if (w < 0)
+            return -3;
+        usleep(100000);
+    }
+    (void)kill(pid, SIGKILL);
+    (void)waitpid(pid, &st, 0);
+    return 124;
+}
+
+/*
+ * ksud late-load leaves KSU half-initialised: post-fs-data and services
+ * must run before the manager is opened, otherwise the manager deadlocks
+ * or restarts (99235 PD2505 notes).  These steps were also used by the
+ * working 99235 g84df9a adapter.
+ */
+static void late_ksu_post_init(void)
+{
+    static const char *const args[] = {
+        "install", "post-fs-data", "services"
+    };
+    unsigned int i;
+
+    for (i = 0; i < sizeof(args) / sizeof(args[0]); i++) {
+        int rc = late_run_ksud_arg(args[i]);
+
+        sb_log("[*] late ksud %s rc=%d\n", args[i], rc);
+        usleep(100000);
+    }
+}
+
 /*
  * Apply the 99490/99235 SELinux allow set after the KSU policy reload.
  * The script is piped through ksud's own debug-su path; do not restore
@@ -765,6 +811,24 @@ static void late_apply_policy_patch(void)
     }
 }
 
+static void late_maybe_restore_enforcing(void)
+{
+    const char *want = getenv("UAR_RESTORE_ENFORCING");
+    char rb[16];
+    int err;
+
+    if (!want || strcmp(want, "1") != 0)
+        return;
+    err = late_write_file("/sys/fs/selinux/enforce", "1\n");
+    if (err != 0) {
+        sb_log("[*] restore enforcing failed err=%d\n", -err);
+        return;
+    }
+    if (late_read_small_file("/sys/fs/selinux/enforce", rb,
+                             sizeof(rb)) == 0)
+        sb_log("[*] enforcing restored value=%c\n", rb[0]);
+}
+
 /*
  * Complete optional late-load flow.  Returns 0 only when kernelsu is Live.
  * It never halts the caller: a failed attempt falls back to the root shell.
@@ -816,7 +880,10 @@ static int late_load_attempt(uint64_t slide, const struct sock_filter *filter,
         return -1;
     }
     usleep(200000);
+    late_ksu_post_init();
+    usleep(200000);
     late_apply_policy_patch();
+    late_maybe_restore_enforcing();
     sb_log("[+] late-load done: kernelsu Live manager=%s\n", g_late_mgr);
     return 0;
 }
