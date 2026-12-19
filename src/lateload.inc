@@ -226,6 +226,62 @@ static int late_module_live(void)
     return live;
 }
 
+static char g_late_su[256];
+
+static int late_find_su(void)
+{
+    static const char *const candidates[] = {
+        "su", "/system/bin/su", "/data/adb/ksu/bin/su"
+    };
+    char cmd[384], out[384];
+    unsigned int i;
+
+    for (i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
+        snprintf(cmd, sizeof(cmd), "%s -c id 2>/dev/null", candidates[i]);
+        if (late_shell_first_line(cmd, out, sizeof(out)) == 0 &&
+            strstr(out, "uid=0")) {
+            snprintf(g_late_su, sizeof(g_late_su), "%s", candidates[i]);
+            return 0;
+        }
+    }
+    g_late_su[0] = 0;
+    return -1;
+}
+
+static int late_run_pid_timeout(pid_t pid, int timeout_ms)
+{
+    int st = 0, t, loops = timeout_ms / 100;
+
+    for (t = 0; t < loops; t++) {
+        pid_t w = waitpid(pid, &st, WNOHANG);
+
+        if (w == pid)
+            return WIFEXITED(st) ? WEXITSTATUS(st) : -2;
+        if (w < 0)
+            return -3;
+        usleep(100000);
+    }
+    (void)kill(pid, SIGKILL);
+    (void)waitpid(pid, &st, 0);
+    return 124;
+}
+
+static int late_run_su_cmd(const char *cmd)
+{
+    pid_t pid;
+
+    if (!g_late_su[0] && late_find_su() != 0)
+        return -1;
+    pid = fork();
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        execlp(g_late_su, g_late_su, "-c", cmd, (char *)NULL);
+        _exit(127);
+    }
+    return late_run_pid_timeout(pid, 15000);
+}
+
 static int late_load_prereqs(void)
 {
     if (!g_late_ksud[0])
@@ -689,8 +745,14 @@ static int late_ksu_late_load(void)
 
 static int late_run_ksud_arg(const char *arg)
 {
-    pid_t pid = fork();
-    int st = 0, t;
+    char cmd[1400];
+    pid_t pid;
+
+    if (late_find_su() == 0) {
+        snprintf(cmd, sizeof(cmd), "'%s' %s", g_late_ksud, arg);
+        return late_run_su_cmd(cmd);
+    }
+    pid = fork();
 
     if (pid < 0)
         return -1;
@@ -698,18 +760,7 @@ static int late_run_ksud_arg(const char *arg)
         execl(g_late_ksud, g_late_ksud, arg, (char *)NULL);
         _exit(127);
     }
-    for (t = 0; t < 150; t++) {
-        pid_t w = waitpid(pid, &st, WNOHANG);
-
-        if (w == pid)
-            return WIFEXITED(st) ? WEXITSTATUS(st) : -2;
-        if (w < 0)
-            return -3;
-        usleep(100000);
-    }
-    (void)kill(pid, SIGKILL);
-    (void)waitpid(pid, &st, 0);
-    return 124;
+    return late_run_pid_timeout(pid, 15000);
 }
 
 /*
@@ -819,6 +870,18 @@ static void late_maybe_restore_enforcing(void)
 
     if (!want || strcmp(want, "1") != 0)
         return;
+    if (late_find_su() == 0) {
+        int rc = late_run_su_cmd("echo 1 > /sys/fs/selinux/enforce");
+
+        usleep(100000);
+        if (late_find_su() == 0) {
+            sb_log("[*] enforcing restored via su rc=%d\n", rc);
+        } else {
+            (void)late_run_su_cmd("echo 0 > /sys/fs/selinux/enforce");
+            sb_log("[*] enforcing broke su; reverted to permissive\n");
+        }
+        return;
+    }
     err = late_write_file("/sys/fs/selinux/enforce", "1\n");
     if (err != 0) {
         sb_log("[*] restore enforcing failed err=%d\n", -err);
@@ -880,9 +943,9 @@ static int late_load_attempt(uint64_t slide, const struct sock_filter *filter,
         return -1;
     }
     usleep(200000);
-    late_apply_policy_patch();
-    usleep(100000);
     late_ksu_post_init();
+    usleep(100000);
+    late_apply_policy_patch();
     usleep(100000);
     late_maybe_restore_enforcing();
     sb_log("[+] late-load done: kernelsu Live manager=%s\n", g_late_mgr);
