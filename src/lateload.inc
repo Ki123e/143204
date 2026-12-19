@@ -118,10 +118,10 @@ static int late_ksud_lib_has_uapi(const char *path)
 static int resolve_manager(void)
 {
     static const char *const managers[] = {
-        "me.weishu.kernelsu",
-        "com.sukisu.ultra",
         "com.sukisu.nova",
+        "com.sukisu.ultra",
         "com.rifsxd.ksunext",
+        "me.weishu.kernelsu",
         "com.resukisu.resukisu",
         "me.yuki.fina",
         "org.rouyashiki.yukisu",

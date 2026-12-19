@@ -141,7 +141,7 @@ nc 127.0.0.1 14444
 # 可选：root 后自动加载本机已安装的 KernelSU 系管理器模块
 adb shell /data/local/tmp/uar --profile /data/local/tmp/uar_profile.json \
   --late-load
-# 管理器探测顺序：KernelSU 官方、SukiSU Ultra/Nova、KernelSU-Next、
+# 管理器探测顺序：SukiSU Nova/Ultra、KernelSU-Next、KernelSU 官方、
 # ReSukiSU、FinaSU、YukiSU；也可用 UAR_MANAGER=<包名> 指定。
 ```
 
