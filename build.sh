@@ -35,9 +35,12 @@ print(best[2] if best else "")
 PY
 }
 
-NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+NDK=""
+if [[ "${UAR_FORCE_LATEST_NDK:-0}" != "1" ]]; then
+    NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
+fi
 if [[ -z "${NDK}" || ! -d "${NDK}" ]]; then
-    log "No ANDROID_NDK_HOME set; resolving latest stable NDK from Google"
+    log "Resolving latest stable NDK from Google (force=${UAR_FORCE_LATEST_NDK:-0})"
     URL="$(find_latest_ndk_url)"
     [[ -n "${URL}" ]] || { echo "could not resolve NDK URL" >&2; exit 1; }
     log "NDK package: ${URL}"

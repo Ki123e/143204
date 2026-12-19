@@ -82,13 +82,14 @@ listener 与 connected 之间的非法角色迁移。
    校验所有结构偏移、符号地址、配置前提和漏洞未修复状态；
 2. 运行 `build.sh`。脚本自动读取 Google Android 仓库 XML，选择 **最新稳定版
    Android NDK**（跳过 beta/rc），下载后用其自带的 clang 以 API 级别最高的
-   arm64 包装器编译静态可执行文件；
+   arm64 包装器编译静态可执行文件。CI 设置 `UAR_FORCE_LATEST_NDK=1`，强制
+   忽略 runner 预装的旧 NDK；
 3. 打包 `uar`、profile、run 脚本、构建信息并上传 artifact。
 
 本地手动构建（需要网络下载 NDK）等价于：
 
 ```sh
-./build.sh
+UAR_FORCE_LATEST_NDK=1 ./build.sh
 ```
 
 产物：

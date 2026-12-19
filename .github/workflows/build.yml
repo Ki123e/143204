@@ -22,6 +22,8 @@ jobs:
             device/g84df9a
 
       - name: Build with latest stable Android NDK
+        env:
+          UAR_FORCE_LATEST_NDK: "1"
         run: |
           set -euo pipefail
           chmod +x build.sh tools/run_143204.sh
