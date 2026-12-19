@@ -14,5 +14,12 @@
   "btf_bytes": 7123467,
   "source_boot_img": "/root/workspace/143204/boot.img",
   "patch_8cc3aef0cb19_present": false,
-  "unhashed_state_in_inet_connection_sock": false
+  "unhashed_state_in_inet_connection_sock": false,
+  "sock_ofree_kcfi_hash": "0x121b693e",
+  "skb_destructor_expected_kcfi_hash": "0x121b693e",
+  "commit_creds_kcfi_hash": "0x1fd6e2d6",
+  "skbuff_fclone_cache_kmem_cache_size": 504,
+  "skbuff_fclone_cache_flags": "0x110",
+  "ipv6_txoptions_alloc_size_for_448_payload": 512,
+  "static_preflight": "tools/verify_profile.py"
 }

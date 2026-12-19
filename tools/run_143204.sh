@@ -26,6 +26,10 @@ command -v "$ADB" >/dev/null || { echo "adb not found" >&2; exit 1; }
 
 mode="${1:-shell}"
 case "$mode" in
+  check)
+    exec "$ADB" shell /data/local/tmp/uar \
+      --profile /data/local/tmp/uar_profile.json --check
+    ;;
   shell)
     exec "$ADB" shell /data/local/tmp/uar \
       --profile /data/local/tmp/uar_profile.json
@@ -45,7 +49,7 @@ case "$mode" in
     echo "pushed /data/local/tmp/uar and /data/local/tmp/uar_profile.json"
     ;;
   *)
-    echo "usage: $0 {push|shell|cmd 'command'|serve [port]}" >&2
+    echo "usage: $0 {push|check|shell|cmd 'command'|serve [port]}" >&2
     exit 2
     ;;
 esac
