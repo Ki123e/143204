@@ -188,8 +188,8 @@ ROOT_OK uid=0 euid=0 ... CapBnd=0xffffffffffffffff enforce=0
   g84df9a 采用 99235 验证的 `hooks_defend` `/sys/kernel/bsp_security/unlocked`
   一次性锁解锁路径，不写 `module_notify_list+0x40`（99235 实测会 panic），
   并在加载前把 `__tracepoint_sys_exit.funcs`（+0x48）清零，避免 vivo `vr`
-  探针击杀 euid 0 任务；KSU Live 后执行 `ksud install` / `post-fs-data` /
-  `services` 并补 SELinux allow/permissive 策略。该路径只改本次 boot 的内存，
+  探针击杀 euid 0 任务；KSU Live 后先补 SELinux allow/permissive 策略，
+  再执行 `ksud install` / `post-fs-data` / `services`。该路径只改本次 boot 的内存，
   不写分区或系统设置。默认保持 permissive 以保留 root-shell 回退；设置
   `UAR_RESTORE_ENFORCING=1` 会在收尾时通过正常 sysfs 恢复 Enforcing。
 

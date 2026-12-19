@@ -880,9 +880,10 @@ static int late_load_attempt(uint64_t slide, const struct sock_filter *filter,
         return -1;
     }
     usleep(200000);
-    late_ksu_post_init();
-    usleep(200000);
     late_apply_policy_patch();
+    usleep(100000);
+    late_ksu_post_init();
+    usleep(100000);
     late_maybe_restore_enforcing();
     sb_log("[+] late-load done: kernelsu Live manager=%s\n", g_late_mgr);
     return 0;
