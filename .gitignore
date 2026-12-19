@@ -1,0 +1,8 @@
+/build/
+/artifact/
+/build-local/
+/out/
+*.o
+*.log
+__pycache__/
+*.pyc

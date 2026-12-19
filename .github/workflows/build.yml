@@ -1,0 +1,69 @@
+name: build-143204
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Verify 6.12.81 profile against target BTF and symbols
+        run: |
+          python3 tools/verify_profile.py \
+            profiles/g84df9a-6.12.81-cve143204-profile.json \
+            device/g84df9a
+
+      - name: Build with latest stable Android NDK
+        run: |
+          set -euo pipefail
+          chmod +x build.sh tools/run_143204.sh
+          ./build.sh
+          cat build/build-info.txt
+
+      - name: Package artifact
+        run: |
+          set -euo pipefail
+          mkdir -p artifact/uar-143204
+          cp build/uar build/uar_profile.json build/run_143204.sh \
+             build/build-info.txt artifact/uar-143204/
+          cp profiles/g84df9a-6.12.81-cve143204-profile.json \
+             artifact/uar-143204/
+          cp README.md NOTICE LICENSE artifact/uar-143204/
+          (cd artifact && zip -q -r uar-143204-android16-arm64.zip uar-143204)
+          (cd artifact/uar-143204 && sha256sum uar uar_profile.json > SHA256SUMS.txt)
+          cat artifact/uar-143204/SHA256SUMS.txt
+          sha256sum artifact/uar-143204-android16-arm64.zip
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: uar-143204-android16-arm64
+          path: |
+            artifact/uar-143204-android16-arm64.zip
+            artifact/uar-143204/uar
+            artifact/uar-143204/uar_profile.json
+            artifact/uar-143204/SHA256SUMS.txt
+            artifact/uar-143204/build-info.txt
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Job summary
+        run: |
+          {
+            echo "## CVE-2026-143204 Android 16 arm64 build"
+            echo
+            echo "- Target: \`6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k\`"
+            echo "- Toolchain: resolved automatically as the latest stable Android NDK"
+            echo
+            echo '```'
+            cat build/build-info.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

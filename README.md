@@ -1,0 +1,180 @@
+# CVE-2026-143204 Android 16 / 6.12.81 arm64 适配
+
+本仓库是针对下面这台目标内核构建的 **CVE-2026-143204（Use-After-Rebirth，TCP
+request-child OOO 队列 UAF）** Android arm64 本地提权实现，从 shell 域
+（uid 2000、SELinux Enforcing）一路拿到 uid/euid 0、满 capability、
+SELinux permissive 的 root shell。
+
+| 项目 | 值 |
+|---|---|
+| 目标内核 | `6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k` |
+| 内核镜像 | 用户提供的 `boot.img`（header v4，kernel 段 42,650,112 B） |
+| `boot.img` SHA-256 | `5e81014c260fa42bfcd11bfb8a6897ee3e90dd11ac1be1f10a17528965eced05` |
+| `kernel.raw` SHA-256 | `a376a67e0b708e1b1f6ac109150b6eac02fc1521b6c391531538334efc7844af` |
+| 架构/页大小 | arm64 / 4096 |
+| KASLR | `CONFIG_RANDOMIZE_BASE=y`，VA_BITS=39，2 MiB 对齐 |
+| 入口 | `adb shell` / Shizuku shell 域（uid 2000，seccomp 0） |
+| 目标安全配置 | `CFI_CLANG=y`、`PANIC_ON_OOPS=y`、`UBSAN_TRAP=y`、`KASAN_HW_TAGS=y`、`SLAB_FREELIST_HARDENED=y`、`INIT_ON_ALLOC_DEFAULT_ON=y` |
+
+## 1. 漏洞与补丁状态
+
+修复提交 `8cc3aef0cb198049805ecc061a2cc7b79b0ae43e` 会在
+`struct inet_connection_sock` 的 `icsk_pmtu_cookie` 之后加入
+`u8 unhashed_state`，并在 `inet_hash()` / `__inet_hash_connect()` 中拒绝
+listener 与 connected 之间的非法角色迁移。
+
+对本目标 `boot.img` 恢复的 BTF 检查结果：
+
+- `struct inet_connection_sock` **没有** `unhashed_state` 字段；
+- `inet_connection_sock` size 0x5d0，`icsk_pmtu_cookie @0x4f4`、
+  `icsk_ca_ops @0x4f8`；
+- 因此该内核未合入 `8cc3aef0cb19` 的主修复，目标构建仍可利用。
+
+验证方式见 `tools/verify_profile.py` 和 `device/g84df9a/`。
+
+## 2. Android 适配点
+
+公开 Ubuntu PoC 依赖 `commit_creds` 间接调用、`msg_msg` 和 x86-64 结构布局，
+不能直接用于本内核：
+
+| 差异 | 本实现 |
+|---|---|
+| `CONFIG_SYSVIPC` 未开启，不能再使用 `msg_msg` 回收 `skbuff_fclone_cache` | 改为 `IPV6_2292PKTOPTIONS` 申请的 512 B `ipv6_txoptions` 对象回收 |
+| `CONFIG_CFI_CLANG=y`，`commit_creds` 与 `sk_buff->destructor` 的 KCFI 类型哈希不匹配 | 使用 KCFI 合法的 `sock_ofree(struct sk_buff *)`，其行为是 `atomic_sub(skb->truesize, (u32 *)(skb->sk + 0x170))`，形成任意 32 位减法写 |
+| `struct sk_buff` size 0xf8（248 B），`sk_buff_fclones` size 0x1f8 | `skb2 @0xf8`、`fclone_ref @0x1f0`、`destructor @0x60`、`fclone` bit @0x7e、`truesize @0xe8`、`users @0xec` |
+| Android arm64 KASLR 偏移远大于 Ubuntu PoC 的 1 GiB 上限 | 使用 VA_BITS=39 的 `[0xf8fe00000, 0x2eafa00000)` 窗口，2 MiB 对齐校验 |
+| 内核启用 binder | 用 `binder_proc` 的 kmalloc-1k 回收泄漏当前进程 `cred` 指针 |
+| KASAN/UBSAN/panic 配置严格 | 在第二次写完成后启用 tracefs kprobe 任意读，在每次 purge 前验证 stale OOO 节点确实被伪 sk_buff 占据 |
+
+无 `commit_creds` 调用，无模块加载依赖，不依赖 KernelSU/管理器。
+
+## 3. 完整链路
+
+1. **Stage A — KASLR 泄漏**：IPv6 listener + `TCP_DEFER_ACCEPT` + 4096 条
+   classic BPF 过滤器延迟 `P` 包；另一线程 `connect(AF_UNSPEC)` 改变角色并
+   建立 V/Q 连接，使被延迟的请求创建出浅拷贝 OOO RB 树的 child；child 被
+   丢弃时把共享 `sk_buff` 释放，父 socket 留下悬垂 OOO 节点。辅助连接的 B
+   包回收该 fclone 槽后再次 purge，B 的 page fragment 回到 buddy；128 KiB
+   pipe 环（kmalloc-2k）复用该页，`MSG_PEEK` 读出
+   `anon_pipe_buf_ops + slide`。
+2. **Stage B — cred 泄漏**：同样的悬垂 OOO 机制配合 64 B L + 96 B B，
+   让 B 所在 order-3 页被 `binder_proc`（kmalloc-1k）回收；读 `pid`、
+   `cred` 和 `freeze_wait.list` 自指针校验并取得当前进程 `cred`。
+3. **写 #1**：`sock_ofree` 在 `selinux_state.enforcing` 上减 1，使 SELinux
+   进入 permissive（仅当 `/sys/fs/selinux/enforce` 初始为 1 时执行，避免已
+   permissive 时发生借位破坏相邻字段）。
+4. **写 #2**：`cred->cap_effective.lo` 设为 `0xffffffff`，获得低 32 位满
+   capability，随后挂载/打开 tracefs，kprobe `capable @addr` 形成任意内核读，
+   并在每次破坏性 purge 前验证伪 `sk_buff` 确实位于 stale OOO 根节点。
+5. **后续写**：`cred->uid`、`cred->euid`、`cred->securebits`（默认 47 清零）、
+   `cred->cap_bset.lo/hi` 全 1；不使用已知会 panic 的
+   `setresuid/setresgid`。
+6. **收尾**：fork 一个 hazard keeper 永久持有所有危险 socket 的副本，然后主
+   进程 exec `/system/bin/sh`（或执行 `--cmd`、或监听本地 root shell 端口）。
+   keeper 关闭自己的 stdio，因此命令/交互 shell 退出后主进程可以正常返回，
+   同时内核中的危险描述符不会因最后一个引用关闭而触发 panic。
+
+## 4. 构建（GitHub Actions，最新稳定工具链）
+
+`.github/workflows/build.yml` 在 `ubuntu-latest` 上：
+
+1. 运行 `tools/verify_profile.py`，用目标 `vmlinux.btf` 和 `ksyms.txt` 逐项
+   校验所有结构偏移、符号地址、配置前提和漏洞未修复状态；
+2. 运行 `build.sh`。脚本自动读取 Google Android 仓库 XML，选择 **最新稳定版
+   Android NDK**（跳过 beta/rc），下载后用其自带的 clang 以 API 级别最高的
+   arm64 包装器编译静态可执行文件；
+3. 打包 `uar`、profile、run 脚本、构建信息并上传 artifact。
+
+本地手动构建（需要网络下载 NDK）等价于：
+
+```sh
+./build.sh
+```
+
+产物：
+
+- `build/uar`：静态链接 arm64 Android ELF；
+- `build/uar_profile.json`：本目标内核 profile；
+- `build/run_143204.sh`：adb 推送/启动辅助脚本；
+- `build/build-info.txt`：NDK/clang 版本和 SHA-256。
+
+## 5. 使用
+
+要求目标设备内核 `uname -r` 与
+`6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k` 完全一致，并且从
+`shell` 域（uid 2000，seccomp 0）运行。普通 app 上下文可能无法读
+`/proc/slabinfo` 或挂载 tracefs。
+
+```sh
+# 推送
+adb push uar /data/local/tmp/uar
+adb push uar_profile.json /data/local/tmp/uar_profile.json
+adb shell chmod 755 /data/local/tmp/uar
+
+# 交互式：成功后当前 adb shell 变成 root shell（离开 shell 后 keeper 仍存活）
+adb shell /data/local/tmp/uar --profile /data/local/tmp/uar_profile.json
+
+# 单条命令模式
+adb shell /data/local/tmp/uar --profile /data/local/tmp/uar_profile.json \
+  --cmd 'id; grep -E "^(Uid|Gid|Cap)" /proc/self/status'
+
+# 后台 root shell 服务（默认 127.0.0.1:14444）
+adb shell /data/local/tmp/uar --profile /data/local/tmp/uar_profile.json \
+  --serve 14444
+adb forward tcp:14444 tcp:14444
+nc 127.0.0.1 14444
+```
+
+也可以使用 `tools/run_143204.sh {push|shell|cmd '...'|serve [port]}`。
+
+成功时日志包含：
+
+```text
+[+] KASLR slide=...
+[+] cred=...
+[+] write ok: SELinux permissive
+[+] write ok: cred->cap_effective.lo
+[+] kread ready; pre-purge reclaim verification armed
+[+] write ok: cred->uid
+[+] write ok: cred->euid
+[+] write ok: cred->securebits
+[+] write ok: cred->cap_bset.lo/hi
+ROOT_EXEC_PROBE ...
+uid=0(root) ...
+ROOT_OK uid=0 euid=0 ... CapBnd=0xffffffffffffffff enforce=0
+```
+
+`/data/local/tmp/root_proof` 会写入最终 `uid/euid/gid/egid/CapEff/enforce`。
+
+## 6. 重要限制与现场注意
+
+- **必须重启清理**：发生成功 race 后，被保留的 socket 与 stale OOO 状态只能
+  通过重启安全清除。hazard keeper 必须保持存活；手动 `kill -9` keeper 或
+  关闭最后一个危险 fd 可能触发内核 panic。
+- 通用 GKI 构建上的堆布局、RCU 时序、CPU 数量与内存压力会影响竞态命中率；
+  链内已使用与 6.12.58 实机验证版相同的 timing pool、guard 池和 pre-purge
+  verifier。
+- profile 的 `verified` 字段为 0，表示已完成 **静态 BTF/符号校验**，但当前
+  构建环境没有在真机上执行过 exploit；真机首次运行前请确认内核版本匹配、
+  备份数据，并准备重启。
+- 运行过程中若在写 #1/#2（尚无 kprobe verifier）出现 reclaim miss，可能
+  panic；写 #3 起 verifier 会安全放弃 miss 并重试。
+
+## 7. 文件说明
+
+| 路径 | 说明 |
+|---|---|
+| `src/uar.c` | Stage A/B、写原语、root 收尾 |
+| `src/stageb.inc` | 512 B txoptions 回收、guard 池、binder cred 泄漏 |
+| `src/kread.inc` | tracefs kprobe 任意读、pre-purge 校验 |
+| `src/profile.c/.h` | 运行时 JSON profile 加载与 `uname -r` 校验 |
+| `profiles/g84df9a-6.12.81-cve143204-profile.json` | 本目标 profile |
+| `device/g84df9a/` | 目标内核配置、BTF、kallsyms、boot 元数据 |
+| `tools/verify_profile.py` | profile ↔ BTF/符号静态校验 |
+| `tools/run_143204.sh` | adb 部署/启动辅助 |
+
+## 8. 来源与许可
+
+GPL-2.0-only。Android 6.12 移植骨架派生自 Yunnijian 的公开项目
+`AwesomeHyper/CVE-2026-143204`（GPL-2.0-only），并基于 Hyunwoo Kim
+（@v4bel）公开的 Use-After-Rebirth 研究与 Ubuntu PoC。详见 `NOTICE`。

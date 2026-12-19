@@ -1,0 +1,18 @@
+{
+  "boot_img_sha256": "5e81014c260fa42bfcd11bfb8a6897ee3e90dd11ac1be1f10a17528965eced05",
+  "kernel_raw_sha256": "a376a67e0b708e1b1f6ac109150b6eac02fc1521b6c391531538334efc7844af",
+  "vmlinux_elf_sha256": "1e2b5842ec2e1a9ca80f189a6167699ccdb8878e8afffef797b90a81f7047b97",
+  "vmlinux_btf_sha256": "12b866bd556e2cab196a694e3a97c4991a821645dafdb3437b447232c4090e12",
+  "kernel_config_sha256": "5da93456fe8aa279c6f4ea38987fc7add3e1b1e43dc43f00c91c60070db2fda2",
+  "boot_header_version": 4,
+  "kernel_size": 42650112,
+  "kernel_offset": 4096,
+  "page_size": 4096,
+  "kernel_release": "6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k",
+  "linux_banner": "Linux version 6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k (kleaf@build-host) (Android (14043575, +pgo, +bolt, +lto, +mlgo, based on r536225) clang version 19.0.1 (https://android.googlesource.com/toolchain/llvm-project b3a530ec6537146650e42be89f1089e9a3588460), LLD 19.0.1) #1 SMP PREEMPT Sun Nov 29 12:31:06 UTC 2026",
+  "symbols": 133770,
+  "btf_bytes": 7123467,
+  "source_boot_img": "/root/workspace/143204/boot.img",
+  "patch_8cc3aef0cb19_present": false,
+  "unhashed_state_in_inet_connection_sock": false
+}

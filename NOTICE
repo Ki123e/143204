@@ -1,0 +1,24 @@
+CVE-2026-143204 Android/arm64 port — 6.12.81 target adaptation
+License: GPL-2.0-only
+
+Base Android port:
+  CVE-2026-143204 Android/arm64 port
+  Copyright (C) 2026 Yunnijian
+  Source: https://github.com/AwesomeHyper/CVE-2026-143204
+  GPL-2.0-only.  This repository keeps the upstream license and attribution
+  and adapts the exploit/profile to a different 6.12 Android GKI build.
+
+Research reference:
+  Use-After-Rebirth (CVE-2026-143204, CVE-2026-143466)
+  by Hyunwoo Kim (@v4bel), https://github.com/V4bel/UAR
+  The upstream repository carries no license file; no upstream source code
+  is bundled in this repository.  Constants, structure layouts and the
+  vulnerability mechanics follow the public report and kernel sources.
+
+Kernel fix reference:
+  Linux commit 8cc3aef0cb198049805ecc061a2cc7b79b0ae43e
+  "tcp: Do not allow buggy transitions between ehash and lhash2."
+
+Target artifacts under device/g84df9a/ are extracted from the target
+boot.img (kernel release 6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k):
+kernel config, embedded BTF blob, recovered kallsyms and boot metadata.
