@@ -162,6 +162,13 @@ def main():
     ]:
         check(key, profile[key], syms.get(symbol, 0))
         check_true("symbol exists: " + symbol, symbol in syms)
+    check_true("modules == module_notify_list - 0x10",
+               "modules" in syms and "module_notify_list" in syms and
+               syms["modules"] + 0x10 == syms["module_notify_list"],
+               "(late-load module-list fallback)")
+    check_true("phle_kobj_delta == 3424 (kobj-0x1068+0x308)",
+               ival(profile["phle_kobj_delta"]) == 3424,
+               "(late-load hooks_defend gate)")
 
     # struct cred.
     size, f = layout.fields("cred")

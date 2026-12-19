@@ -27,7 +27,7 @@
   "tcp_ooo_queue_off": 1616,
   "tracepoint_funcs_off": 72,
   "module_notify_head_off": 64,
-  "phle_kobj_delta": 0,
+  "phle_kobj_delta": 3424,
   "txopt_size": 64,
   "skb_sk_off": 24,
   "skb_destructor_off": 96,

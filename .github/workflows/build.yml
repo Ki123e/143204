@@ -35,12 +35,13 @@ jobs:
           set -euo pipefail
           mkdir -p artifact/uar-143204
           cp build/uar build/uar_profile.json build/run_143204.sh \
-             build/build-info.txt artifact/uar-143204/
+             build/ksyms_raw.txt build/build-info.txt artifact/uar-143204/
           cp profiles/g84df9a-6.12.81-cve143204-profile.json \
              artifact/uar-143204/
           cp README.md NOTICE LICENSE artifact/uar-143204/
           (cd artifact && zip -q -r uar-143204-android16-arm64.zip uar-143204)
-          (cd artifact/uar-143204 && sha256sum uar uar_profile.json > SHA256SUMS.txt)
+          (cd artifact/uar-143204 && sha256sum uar uar_profile.json \
+             run_143204.sh ksyms_raw.txt > SHA256SUMS.txt)
           cat artifact/uar-143204/SHA256SUMS.txt
           sha256sum artifact/uar-143204-android16-arm64.zip
 
@@ -52,6 +53,7 @@ jobs:
             artifact/uar-143204-android16-arm64.zip
             artifact/uar-143204/uar
             artifact/uar-143204/uar_profile.json
+            artifact/uar-143204/ksyms_raw.txt
             artifact/uar-143204/SHA256SUMS.txt
             artifact/uar-143204/build-info.txt
           if-no-files-found: error

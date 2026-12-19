@@ -52,7 +52,9 @@ listener 与 connected 之间的非法角色迁移。
 `skb_init` 以 size 504、flags `0x110` 创建 `skbuff_fclone_cache`，与
 512 B slab 几何一致。
 
-无 `commit_creds` 调用，无模块加载依赖，不依赖 KernelSU/管理器。
+主链不调用 `commit_creds`，默认不依赖模块加载或 KernelSU/管理器；可选
+`--late-load` 会在拿到 root 后按 99235/99490 的已验证流程加载本机已安装的
+KernelSU 系管理器模块。
 
 ## 3. 完整链路
 
@@ -90,7 +92,7 @@ listener 与 connected 之间的非法角色迁移。
    Android NDK**（跳过 beta/rc），下载后用其自带的 clang 以 API 级别最高的
    arm64 包装器编译静态可执行文件。CI 设置 `UAR_FORCE_LATEST_NDK=1`，强制
    忽略 runner 预装的旧 NDK；
-3. 打包 `uar`、profile、run 脚本、构建信息并上传 artifact。
+3. 打包 `uar`、profile、ksyms_raw、run 脚本、构建信息并上传 artifact。
 
 本地手动构建（需要网络下载 NDK）等价于：
 
@@ -102,6 +104,7 @@ UAR_FORCE_LATEST_NDK=1 ./build.sh
 
 - `build/uar`：静态链接 arm64 Android ELF；
 - `build/uar_profile.json`：本目标内核 profile；
+- `build/ksyms_raw.txt`：完整 kallsyms（`--late-load` 生成 live kallsyms 用）；
 - `build/run_143204.sh`：adb 推送/启动辅助脚本；
 - `build/build-info.txt`：NDK/clang 版本和 SHA-256。
 
@@ -116,6 +119,7 @@ UAR_FORCE_LATEST_NDK=1 ./build.sh
 # 推送
 adb push uar /data/local/tmp/uar
 adb push uar_profile.json /data/local/tmp/uar_profile.json
+adb push ksyms_raw.txt /data/local/tmp/ksyms_raw.txt
 adb shell chmod 755 /data/local/tmp/uar
 
 # 先跑非破坏性预检（不触发漏洞，不启动竞态）
@@ -133,9 +137,15 @@ adb shell /data/local/tmp/uar --profile /data/local/tmp/uar_profile.json \
   --serve 14444
 adb forward tcp:14444 tcp:14444
 nc 127.0.0.1 14444
+
+# 可选：root 后自动加载本机已安装的 KernelSU 系管理器模块
+adb shell /data/local/tmp/uar --profile /data/local/tmp/uar_profile.json \
+  --late-load
+# 管理器探测顺序：KernelSU 官方、SukiSU Ultra/Nova、KernelSU-Next、
+# ReSukiSU、FinaSU、YukiSU；也可用 UAR_MANAGER=<包名> 指定。
 ```
 
-也可以使用 `tools/run_143204.sh {push|shell|cmd '...'|serve [port]}`。
+也可以使用 `tools/run_143204.sh {push|check|shell|late [command]|cmd '...'|serve [port]}`。
 
 `--check` 会核对：CPU 数量、`Seccomp: 0`、SELinux enforce 可读、
 `/dev/binder` 可打开、`skbuff_fclone_cache` / `kmalloc-1k` / `kmalloc-2k`
@@ -174,6 +184,11 @@ ROOT_OK uid=0 euid=0 ... CapBnd=0xffffffffffffffff enforce=0
   备份数据，并准备重启。
 - 运行过程中若在写 #1/#2（尚无 kprobe verifier）出现 reclaim miss，可能
   panic；写 #3 起 verifier 会安全放弃 miss 并重试。
+- `--late-load` 是可选的第二收尾；失败不会阻止 root shell。对 6.12.81
+  g84df9a 采用 99235 验证的 `hooks_defend` `/sys/kernel/bsp_security/unlocked`
+  一次性锁解锁路径，不写 `module_notify_list+0x40`（99235 实测会 panic），
+  并在加载前把 `__tracepoint_sys_exit.funcs`（+0x48）清零，避免 vivo `vr`
+  探针击杀 euid 0 任务。该路径只改本次 boot 的内存，不写分区或系统设置。
 
 ## 7. 文件说明
 
@@ -182,6 +197,7 @@ ROOT_OK uid=0 euid=0 ... CapBnd=0xffffffffffffffff enforce=0
 | `src/uar.c` | Stage A/B、写原语、root 收尾 |
 | `src/stageb.inc` | 512 B txoptions 回收、guard 池、binder cred 泄漏 |
 | `src/kread.inc` | tracefs kprobe 任意读、pre-purge 校验 |
+| `src/lateload.inc` | 可选 KernelSU late-load、管理器探测、hooks_defend 解锁 |
 | `src/profile.c/.h` | 运行时 JSON profile 加载与 `uname -r` 校验 |
 | `profiles/g84df9a-6.12.81-cve143204-profile.json` | 本目标 profile |
 | `device/g84df9a/` | 目标内核配置、BTF、kallsyms、boot 元数据 |

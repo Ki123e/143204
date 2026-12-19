@@ -19,6 +19,12 @@ Kernel fix reference:
   Linux commit 8cc3aef0cb198049805ecc061a2cc7b79b0ae43e
   "tcp: Do not allow buggy transitions between ehash and lhash2."
 
+Late-load / vendor-guard references (design facts only; independently
+rewritten in C for this repository):
+  CVE-2026-99490 and CVE-2026-99235 PD2505 / 6.12 Android notes by Yunnijian
+  (MPL-2.0), including the manager discovery list, ksud late-load invocation,
+  hooks_defend unlocked-lock offset and post-load SELinux policy set.
+
 Target artifacts under device/g84df9a/ are extracted from the target
 boot.img (kernel release 6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k):
 kernel config, embedded BTF blob, recovered kallsyms and boot metadata.
