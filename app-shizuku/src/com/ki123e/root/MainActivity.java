@@ -82,6 +82,27 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Object logLock = new Object();
+    private final StringBuilder pendingLog = new StringBuilder();
+    private boolean logFlushScheduled;
+    private final Runnable logFlushRunnable = new Runnable() {
+        @Override
+        public void run() {
+            String s;
+            synchronized (logLock) {
+                logFlushScheduled = false;
+                if (pendingLog.length() == 0) return;
+                s = pendingLog.toString();
+                pendingLog.setLength(0);
+            }
+            logView.append(s);
+            logScroll.post(new Runnable() {
+                @Override
+                public void run() {
+                    logScroll.fullScroll(View.FOCUS_DOWN);
+                }
+            });
+        }
+    };
 
     private TextView statusShizuku;
     private TextView statusKernel;
@@ -708,6 +729,9 @@ public class MainActivity extends Activity {
     }
 
     private void setLogText(final String s) {
+        synchronized (logLock) {
+            pendingLog.setLength(0);
+        }
         ui.post(new Runnable() {
             @Override
             public void run() {
@@ -729,19 +753,15 @@ public class MainActivity extends Activity {
             block.append(String.format(Locale.US, "[%7.2fs] %s\n",
                     ms / 1000.0, part));
         }
-        writeLogFile(block.toString());
-        ui.post(new Runnable() {
-            @Override
-            public void run() {
-                logView.append(block.toString());
-                logScroll.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        logScroll.fullScroll(View.FOCUS_DOWN);
-                    }
-                });
+        String stamped = block.toString();
+        writeLogFile(stamped);
+        synchronized (logLock) {
+            pendingLog.append(stamped);
+            if (!logFlushScheduled) {
+                logFlushScheduled = true;
+                ui.postDelayed(logFlushRunnable, 150);
             }
-        });
+        }
     }
 
     private void setStatus(final String s) {
@@ -798,7 +818,7 @@ public class MainActivity extends Activity {
             public void run() {
                 if (!running) return;
                 elapsedView.setText("耗时: " + fmt(elapsedMs()));
-                ui.postDelayed(this, 100);
+                ui.postDelayed(this, 250);
             }
         };
         ui.post(ticker);

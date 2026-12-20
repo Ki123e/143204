@@ -35,7 +35,6 @@ static void sb_log(const char *fmt, ...)
 }
 
 static unsigned int g_sb_slot = 0U;
-static unsigned int g_sb_timing = 0U;
 
 struct guard_pair {
     int tx;
