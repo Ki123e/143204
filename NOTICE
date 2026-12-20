@@ -61,3 +61,13 @@ was extracted from the user-supplied NagasakiUltra 2.1.0 APK
 invoked with the NagasakiUltra documented environment
 (CHAIN_MERGE_S23=1, CHAIN_INPROC_RESTORE=1, CHAIN_SKIP_S4=1,
 CHAIN_SESSION_S=8, CHAIN_NO_EXTRACT, P3_DENSE_MS=300).
+
+CVE-2026-143204 UAR204 fast-chain source under chain143204fast-src
+(adapted from Type010/CVE-2026-143204-vivo and the xplicit-dev/RebirthRoot
+lineage, GPL-3.0; see chain143204fast-src/LICENSE):
+- uar204_write_small_2s.c / uar204_target.h
+- uar_root_payload.c
+- uar204_pd2505_61281.profile
+Local changes: PD2505 6.12.81 profile, cap_eff=0xffffffff, hooks_defend
+.data/.data+0xb48 read via kptr_restrict=0, one-shot unlocked.lock write,
+and root-payload sysfs unlocked write.

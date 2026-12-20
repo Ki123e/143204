@@ -240,11 +240,11 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-目标内核适配链。v2.11 起界面顶部可选 **143204**、**99235** 或
+目标内核适配链。v2.13 起界面顶部可选 **143204**、**99235** 或
 **99490**，可切换并可点
 管理器行选择 MGR（143204 由 native 自动解析；99235/99490 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 15 / versionName 2.11，覆盖安装
+- package：`com.ki123e.root`（versionCode 17 / versionName 2.13，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
@@ -298,6 +298,37 @@ S1 超过 10s、子进程继续运行而父进程 park 的问题（app 等到管
   policy apply/restore 完成；
 - `chain99490-src/` 的全 CPU 扫描版仍保留作为研究源码，但 v2.5 app
   实际使用的是 fast path 二进制。
+
+### 5.4 143204 UAR204 快速链（v2.13，实验）
+
+界面在 143204 下新增复选框 `143204 使用 UAR204 快速链（实验，优先压速度）`，
+默认勾选；取消勾选就回到已验证的 `app-143204` 风格稳定链。
+
+快速链源码/资产来自公开 UAR204 项目的 PD2505 6.12.81 适配副本：
+- tracefs 泄漏 slide/cred（`prepare_creds` 调用点）；
+- `sock_rmem_free` CFI 合法 destructor 的 32 位减法写；
+- 写 `cred->cap_effective`、`selinux_state.enforcing`；
+- 读 `hooks_defend .data`（kptr_restrict=0）后补一次
+  `unlocked.lock` 清零，root payload 再写
+  `/sys/kernel/bsp_security/unlocked=1`；
+- ptrace 注入 root payload，由管理器 `libksud.so` 执行 `late-load`；
+- `UAR_KMI=android16-6.12`、`UAR_FORCE_CPUS=7,6,5,0`；
+- v2.13 修复 root payload 的重复 `close(fd)` 稳定性问题，并把
+  `UAR204` 的 `cap_eff` 目标改为 `0xffffffff`（为读取
+  `/sys/module/hooks_defend/sections/.data` 和
+  `/sys/kernel/bsp_security/unlocked`）。
+
+公开参考项目：
+- Type010/CVE-2026-143204-vivo（UAR204 2s/PD2227 链）
+- ChaYeWuu/XRING-CVE-2026-143204（P1/P2/P3，SukiSU Nova 兼容）
+- xplicit-dev/RebirthRoot（sock_rfree/__sock_wfree 多写）
+- xiaohainb666/cve-2026-99235-vivo6.12（截图中的 2.26s/SukiSU 路线，
+  是 99235 链，不是 143204）
+
+**验证状态：** 快速二进制 `preflight` 已在本机通过；完整 `PWN_SUCCESS` +
+管理器加载还没有在干净 boot 上通过 App 复测，属于实验链。2.26s 截图
+更可能是 99235/SukiSU，143204 的公开 UAR204 方案在同类设备上约 8–12s，
+本机优化目标先压到最低；需要实测日志再继续调 `failsafe` 参数。
 
 构建（需要 Shizuku API jars，已放在 `app-shizuku/libs/`）：
 

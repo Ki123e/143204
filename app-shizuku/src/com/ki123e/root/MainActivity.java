@@ -69,6 +69,7 @@ import rikka.shizuku.ShizukuBinderWrapper;
  */
 public class MainActivity extends Activity {
     private static final String DIR_143204 = "/data/local/tmp/uar143204";
+    private static final String DIR_143204_FAST = "/data/local/tmp/uar204fast";
     private static final String DIR_99235 = "/data/local/tmp/r99235";
     private static final String DIR_99490 = "/data/local/tmp/chain99490";
     private static final String CHAIN_143204 = "143204";
@@ -81,6 +82,12 @@ public class MainActivity extends Activity {
             "chain143204/uar", "chain143204/uar_profile.json",
             "chain143204/ksyms_raw.txt", "chain143204/run.sh"
     };
+    private static final String[] ASSETS_143204_FAST = {
+            "chain143204fast/uar204_fast",
+            "chain143204fast/uar204_pd2505_61281.profile",
+            "chain143204fast/uar_root_payload",
+            "chain143204fast/run.sh"
+    };
     private static final String[] ASSETS_99235 = {
             "chain99235/run.sh", "chain99235/cve99235",
             "chain99235/cve99235_profile.txt", "chain99235/exp_leak",
@@ -92,6 +99,7 @@ public class MainActivity extends Activity {
     };
     private static final String PREFS = "root_shizuku";
     private static final String PREF_AUTO_OPEN = "auto_open_manager";
+    private static final String PREF_FAST143204 = "fast_143204";
     private static final String PREF_CHAIN = "chain";
     private static final String PREF_MANAGER = "manager";
     private static final long SETTLE_MS = 1500L;
@@ -149,6 +157,7 @@ public class MainActivity extends Activity {
     private Button copyLogButton;
     private Button clearLogButton;
     private CheckBox autoOpenCheck;
+    private CheckBox fast143204Check;
     private RadioGroup chainGroup;
     private RadioButton chain143204;
     private RadioButton chain99235;
@@ -171,6 +180,8 @@ public class MainActivity extends Activity {
     private volatile String mgrPkg = "";
     private volatile String selectedChain = CHAIN_143204;
     private volatile String activeChain = CHAIN_143204;
+    private volatile boolean activeFast;
+    private volatile boolean fast143204;
     private final java.util.List<String> managers = new java.util.ArrayList<>();
     private boolean shizukuOk;
     private boolean loaded;
@@ -339,6 +350,24 @@ public class MainActivity extends Activity {
                 });
         root.addView(autoOpenCheck);
 
+        fast143204Check = new CheckBox(this);
+        fast143204Check.setText("143204 使用 UAR204 快速链（实验，优先压速度）");
+        fast143204Check.setTextSize(12);
+        fast143204Check.setTextColor(0xFF202820);
+        fast143204Check.setChecked(getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_FAST143204, true));
+        fast143204Check.setOnCheckedChangeListener(
+                new android.widget.CompoundButton.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(android.widget.CompoundButton b, boolean c) {
+                        fast143204 = c;
+                        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                                .putBoolean(PREF_FAST143204, c).apply();
+                        updateChainUi();
+                    }
+                });
+        root.addView(fast143204Check);
+
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         openManagerButton = new Button(this);
@@ -406,6 +435,8 @@ public class MainActivity extends Activity {
             !CHAIN_99490.equals(selectedChain)) {
             selectedChain = CHAIN_143204;
         }
+        fast143204 = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_FAST143204, true);
         View page = buildPage();
         setContentView(page, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -598,6 +629,10 @@ public class MainActivity extends Activity {
 
     private void updateChainUi() {
         if (chainNote == null) return;
+        if (fast143204Check != null) {
+            fast143204Check.setVisibility(CHAIN_143204.equals(selectedChain)
+                    ? View.VISIBLE : View.GONE);
+        }
         String note;
         if (CHAIN_99490.equals(selectedChain)) {
             note = "99490：Wacom/UHID fast path（S23+inproc restore，约1s；需 clean boot）";
@@ -607,7 +642,9 @@ public class MainActivity extends Activity {
                 note += "（当前 " + uptimeSec + "s）";
             }
         } else {
-            note = "143204：目标 fast path（10 项 Stage B 优先表），与工作版 app-143204 部署一致";
+            note = fast143204
+                    ? "143204：UAR204 快速链（tracefs + sock_rmem_free + ptrace，实验）"
+                    : "143204：目标 fast path（10 项 Stage B 优先表），与工作版 app-143204 部署一致";
         }
         if (loaded && suOk) note += " · 已提权，切换链路需重启";
         chainNote.setText(note);
@@ -769,6 +806,7 @@ public class MainActivity extends Activity {
         if (chain143204 != null) chain143204.setEnabled(enabled);
         if (chain99235 != null) chain99235.setEnabled(enabled);
         if (chain99490 != null) chain99490.setEnabled(enabled);
+        if (fast143204Check != null) fast143204Check.setEnabled(enabled);
     }
 
     private void startRoot() {
@@ -778,6 +816,7 @@ public class MainActivity extends Activity {
             return;
         }
         activeChain = selectedChain;
+        activeFast = fast143204 && CHAIN_143204.equals(activeChain);
         running = true;
         sawRoot = false;
         sawLate = false;
@@ -825,19 +864,40 @@ public class MainActivity extends Activity {
                     if (outside == null) throw new IOException("external files dir null");
                     boolean is99235 = CHAIN_99235.equals(chain);
                     boolean is99490 = CHAIN_99490.equals(chain);
-                    File kit = new File(outside, is99490 ? "kit99490"
-                            : (is99235 ? "kit99235" : "kit143204"));
+                    boolean isFast = activeFast && CHAIN_143204.equals(chain);
+                    File kit = new File(outside, isFast ? "kit143204fast"
+                            : (is99490 ? "kit99490"
+                            : (is99235 ? "kit99235" : "kit143204")));
                     if (!kit.exists() && !kit.mkdirs()) {
                         throw new IOException("cannot create " + kit);
                     }
-                    String[] assets = is99490 ? ASSETS_99490
-                            : (is99235 ? ASSETS_99235 : ASSETS_143204);
+                    String[] assets = isFast ? ASSETS_143204_FAST
+                            : (is99490 ? ASSETS_99490
+                            : (is99235 ? ASSETS_99235 : ASSETS_143204));
                     for (String name : assets) {
                         copyAsset(name, new File(kit, new File(name).getName()));
                     }
                     String kitPath = kit.getAbsolutePath();
                     String cmd;
-                    if (is99490) {
+                    if (isFast) {
+                        cmd = "exec 2>&1\n"
+                                + "KIT='" + kitPath + "'\n"
+                                + "mkdir -p " + DIR_143204_FAST + " 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/uar204_fast\" " + DIR_143204_FAST
+                                + "/uar204_fast 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/uar204_pd2505_61281.profile\" "
+                                + DIR_143204_FAST + "/uar204_pd2505_61281.profile "
+                                + "2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/run.sh\" " + DIR_143204_FAST
+                                + "/run.sh 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/uar_root_payload\" "
+                                + "/data/local/tmp/uar_root_payload 2>&1 || exit 1\n"
+                                + "chmod 755 " + DIR_143204_FAST + "/uar204_fast "
+                                + DIR_143204_FAST + "/run.sh "
+                                + "/data/local/tmp/uar_root_payload 2>&1 || exit 1\n"
+                                + "sync 2>&1 || true\n"
+                                + "echo DEPLOY_OK\n";
+                    } else if (is99490) {
                         cmd = "exec 2>&1\n"
                                 + "KIT='" + kitPath + "'\n"
                                 + "mkdir -p " + DIR_99490 + " 2>&1 || exit 1\n"
@@ -904,7 +964,10 @@ public class MainActivity extends Activity {
     private void runNative(final String chain) {
         boolean hasMgr = mgrPkg != null && !mgrPkg.isEmpty();
         String cmd;
-        if (CHAIN_99235.equals(chain)) {
+        if (CHAIN_143204.equals(chain) && activeFast) {
+            cmd = "MGR='" + (hasMgr ? mgrPkg : "") + "' sh "
+                    + DIR_143204_FAST + "/run.sh 2>&1";
+        } else if (CHAIN_99235.equals(chain)) {
             cmd = "MGR='" + (hasMgr ? mgrPkg : "") + "' sh "
                     + DIR_99235 + "/run.sh 2>&1";
         } else if (CHAIN_99490.equals(chain)) {
@@ -921,7 +984,31 @@ public class MainActivity extends Activity {
             public void onLine(String line) {
                 appendLog(line);
                 parseManagerFromLine(line);
-                if (CHAIN_143204.equals(chain)) {
+                if (CHAIN_143204.equals(chain) && activeFast) {
+                    if (line.contains("PWN_SUCCESS")) {
+                        sawRoot = true;
+                        if (rootMs < 0) rootMs = elapsedMs();
+                        setStatus("UAR204 PWN_SUCCESS（" + fmt(rootMs) + "）");
+                    }
+                    if (line.contains("module_ready=1")) {
+                        sawLate = true;
+                        if (lateMs < 0) lateMs = elapsedMs();
+                        setStatus("UAR204 manager Live（点击后 "
+                                + fmt(lateMs) + "）");
+                    }
+                    if (line.contains("write failed") ||
+                        line.contains("ptrace root payload injection failed") ||
+                        line.contains("ksud staging failed") ||
+                        line.contains("tracefs slide/cred leak failed") ||
+                        line.contains("hooks_defend lock=")) {
+                        if (line.contains("hooks_defend lock=") &&
+                            line.contains("prepare=-1")) {
+                            sawFail = true;
+                        } else if (!line.contains("hooks_defend lock=")) {
+                            sawFail = true;
+                        }
+                    }
+                } else if (CHAIN_143204.equals(chain)) {
                     if (line.contains("ROOT_OK")) {
                         sawRoot = true;
                         if (rootMs < 0) rootMs = elapsedMs();
@@ -1012,15 +1099,28 @@ public class MainActivity extends Activity {
                 appendLog("native 退出码=" + rc + "，耗时=" + fmt(doneMs));
                 boolean is99235 = CHAIN_99235.equals(chain);
                 boolean is99490 = CHAIN_99490.equals(chain);
+                boolean isFast = activeFast && CHAIN_143204.equals(chain);
                 boolean success;
-                if (is99490) {
+                if (isFast) {
+                    success = rc == 0 && sawRoot && sawLate;
+                } else if (is99490) {
                     success = rc == 0 && sawLate;
                 } else if (is99235) {
                     success = sawLate && !suNone;
                 } else {
                     success = sawRoot && sawLate;
                 }
-                if (is99490) {
+                if (isFast) {
+                    if (success) {
+                        setStatus("成功：143204 UAR204 fast + KSU Live");
+                    } else if (sawRoot) {
+                        setStatus("UAR204 已 root，但管理器未就绪");
+                    } else if (sawFail) {
+                        setStatus("失败：143204 UAR204 fast（详见日志）");
+                    } else {
+                        setStatus("未确认 143204 fast 成功");
+                    }
+                } else if (is99490) {
                     if (success) {
                         setStatus("成功：99490 kernelsu Live");
                     } else if (sawFail) {
@@ -1075,7 +1175,10 @@ public class MainActivity extends Activity {
         appendLog(timingSummary());
         updateFinalTiming();
         if (success) {
-            if (CHAIN_99235.equals(activeChain)) {
+            if (activeFast) {
+                setStatus("完成：143204 UAR204 fast " + fmt(lateMs)
+                        + "，管理器启动 " + fmt(launchMs));
+            } else if (CHAIN_99235.equals(activeChain)) {
                 setStatus("完成：99235 RESULT=OK " + fmt(lateMs)
                         + "，管理器启动 " + fmt(launchMs));
             } else if (CHAIN_99490.equals(activeChain)) {
@@ -1152,7 +1255,10 @@ public class MainActivity extends Activity {
 
     private void updateFinalTiming() {
         final String s;
-        if (CHAIN_99490.equals(activeChain)) {
+        if (activeFast) {
+            s = "PWN " + fmt(rootMs) + " | live " + fmt(lateMs)
+                    + " | mgr " + fmt(launchMs) + " | native " + fmt(doneMs);
+        } else if (CHAIN_99490.equals(activeChain)) {
             s = "S3 " + fmt(rootMs) + " | live " + fmt(lateMs)
                     + " | mgr " + fmt(launchMs) + " | script " + fmt(doneMs);
         } else if (CHAIN_99235.equals(activeChain)) {
@@ -1171,6 +1277,13 @@ public class MainActivity extends Activity {
     }
 
     private String timingSummary() {
+        if (activeFast) {
+            return "==== 耗时统计 ====\n"
+                    + "点击 -> PWN_SUCCESS: " + fmt(rootMs) + "\n"
+                    + "点击 -> manager ready: " + fmt(lateMs) + "\n"
+                    + "点击 -> 管理器启动: " + fmt(launchMs) + "\n"
+                    + "点击 -> native 结束: " + fmt(doneMs);
+        }
         if (CHAIN_99490.equals(activeChain)) {
             return "==== 耗时统计 ====\n"
                     + "点击 -> 链 S2/S3: " + fmt(rootMs) + "\n"

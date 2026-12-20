@@ -1,0 +1,21 @@
+# uar204 profile — computed for iQOO 15 (PD2505) 6.12.81-android16-6
+kind=uar204
+release=6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k
+text_base=0xffffffc080000000
+selinux_state=0xffffffc08290e6c8
+sock_rmem_free_cfi_jt=0xffffffc08107e500
+cred_site_link=0xffffffc080144254
+cred_cap_effective=0x40
+selinux_enforcing=0x0
+skb_sk=0x18
+skb_destructor=0x60
+skb_truesize=0xe8
+skb_users=0xec
+skb_fclone_byte=0x7e
+skbuff_fclones_skb2=0xf8
+skbuff_fclones_ref=0x1f0
+sock_sk_rmem_alloc=0xc0
+txopt_hdr=0x40
+cred_size=0xb8
+skb_size=0xf8
+fclones_size=0x1f8
