@@ -28,11 +28,9 @@
 
 #include <dirent.h>
 
-#define LATE_KSYMS_RAW         "/data/local/tmp/ksyms_raw.txt"
-#define LATE_KSYMS_RAW_ALT     "/data/local/tmp/ksyms.txt"
-#define LATE_KSYMS_LIVE        "/data/local/tmp/ksyms_live.txt"
-#define LATE_KPTR_DUMMY        "/data/local/tmp/kptr_dummy"
-#define LATE_POLICY_SCRIPT     "/data/local/tmp/uar143204_policy.sh"
+#define LATE_DEFAULT_KSYMS_RAW  "/data/local/tmp/ksyms_raw.txt"
+#define LATE_DEFAULT_KSYMS_ALT  "/data/local/tmp/ksyms.txt"
+#define LATE_DEFAULT_WORKDIR    "/data/local/tmp"
 #define LATE_ARM64_SYS_UNSHARE 97L
 #define LATE_ARM64_SYS_MOUNT   40L
 #define LATE_MS_BIND_          0x1000UL
@@ -46,6 +44,38 @@
 
 static char g_late_mgr[128];
 static char g_late_ksud[768];
+static char g_late_ksyms_raw[512];
+static char g_late_ksyms_alt[512];
+static char g_late_ksyms_live[512];
+static char g_late_kptr_dummy[512];
+static char g_late_policy_script[512];
+static int g_late_paths_ready;
+
+static void late_init_paths(void)
+{
+    const char *raw, *alt, *workdir;
+
+    if (g_late_paths_ready)
+        return;
+    raw = getenv("UAR_KSYMS_RAW");
+    alt = getenv("UAR_KSYMS_ALT");
+    workdir = getenv("UAR_TMPDIR");
+    if (!raw || !*raw)
+        raw = LATE_DEFAULT_KSYMS_RAW;
+    if (!alt || !*alt)
+        alt = LATE_DEFAULT_KSYMS_ALT;
+    if (!workdir || !*workdir)
+        workdir = LATE_DEFAULT_WORKDIR;
+    snprintf(g_late_ksyms_raw, sizeof(g_late_ksyms_raw), "%s", raw);
+    snprintf(g_late_ksyms_alt, sizeof(g_late_ksyms_alt), "%s", alt);
+    snprintf(g_late_ksyms_live, sizeof(g_late_ksyms_live),
+             "%s/ksyms_live.txt", workdir);
+    snprintf(g_late_kptr_dummy, sizeof(g_late_kptr_dummy),
+             "%s/kptr_dummy", workdir);
+    snprintf(g_late_policy_script, sizeof(g_late_policy_script),
+             "%s/uar143204_policy.sh", workdir);
+    g_late_paths_ready = 1;
+}
 
 static int late_valid_pkg(const char *s)
 {
@@ -132,6 +162,25 @@ static int resolve_manager(void)
     char chosen[128] = {0};
     char cmd[512], line[512], apk[448], libdir[512];
     unsigned int i;
+
+    {
+        const char *ks = getenv("UAR_KSKUD_PATH");
+
+        if (ks && *ks) {
+            const char *mgr = getenv("UAR_MANAGER");
+
+            if (!late_valid_pkg(mgr))
+                mgr = "me.yuki.fina";
+            if (access(ks, X_OK) == 0) {
+                snprintf(g_late_mgr, sizeof(g_late_mgr), "%s", mgr);
+                snprintf(g_late_ksud, sizeof(g_late_ksud), "%s", ks);
+                sb_log("[*] late manager=%s ksud=%s (env)\n",
+                       g_late_mgr, g_late_ksud);
+                return 0;
+            }
+            sb_log("[*] UAR_KSKUD_PATH not executable: %s\n", ks);
+        }
+    }
 
     if (env && *env) {
         if (!late_valid_pkg(env)) {
@@ -286,29 +335,33 @@ static int late_run_su_cmd(const char *cmd)
 
 static int late_load_prereqs(void)
 {
+    late_init_paths();
     if (!g_late_ksud[0])
         return 0;
-    return access(LATE_KSYMS_RAW, R_OK) == 0 ||
-           access(LATE_KSYMS_RAW_ALT, R_OK) == 0;
+    return access(g_late_ksyms_raw, R_OK) == 0 ||
+           access(g_late_ksyms_alt, R_OK) == 0;
 }
 
 /* Convert our 3-column ksyms.txt (addr type name) or upstream 2-column
  * ksyms (addr name) into a live /proc/kallsyms-format file for this boot. */
 static int late_build_live_kallsyms(uint64_t slide)
 {
-    const char *raw = access(LATE_KSYMS_RAW, R_OK) == 0 ?
-                      LATE_KSYMS_RAW : LATE_KSYMS_RAW_ALT;
-    FILE *in = fopen(raw, "r");
+    const char *raw;
+    FILE *in;
     FILE *out;
     char line[512];
     unsigned long long added = 0;
 
+    late_init_paths();
+    raw = access(g_late_ksyms_raw, R_OK) == 0 ?
+          g_late_ksyms_raw : g_late_ksyms_alt;
+    in = fopen(raw, "r");
     if (!in) {
         sb_log("[*] late ksyms raw missing (%s / %s)\n",
-               LATE_KSYMS_RAW, LATE_KSYMS_RAW_ALT);
+               g_late_ksyms_raw, g_late_ksyms_alt);
         return -1;
     }
-    out = fopen(LATE_KSYMS_LIVE, "w");
+    out = fopen(g_late_ksyms_live, "w");
     if (!out) {
         fclose(in);
         sb_log("[*] late ksyms live open failed errno=%d\n", errno);
@@ -350,7 +403,7 @@ static int late_build_live_kallsyms(uint64_t slide)
     fsync(fileno(out));
     fclose(out);
     fclose(in);
-    chmod(LATE_KSYMS_LIVE, 0644);
+    chmod(g_late_ksyms_live, 0644);
     sb_log("[*] late ksyms live written n=%llu raw=%s\n", added, raw);
     return added > 100000ULL ? 0 : -1;
 }
@@ -360,6 +413,7 @@ static int late_setup_view_ns(void)
     long rc;
     int fd;
 
+    late_init_paths();
     rc = syscall(LATE_ARM64_SYS_UNSHARE, 0x20000L); /* CLONE_NEWNS */
     if (rc != 0) {
         sb_log("[*] late unshare failed rc=%ld errno=%d\n", rc, errno);
@@ -371,21 +425,22 @@ static int late_setup_view_ns(void)
         sb_log("[*] late mount private failed rc=%ld errno=%d\n", rc, errno);
         return -1;
     }
-    rc = syscall(LATE_ARM64_SYS_MOUNT, (long)LATE_KSYMS_LIVE,
+    rc = syscall(LATE_ARM64_SYS_MOUNT, (long)g_late_ksyms_live,
                  (long)"/proc/kallsyms", 0L, (long)LATE_MS_BIND_, 0L);
     if (rc != 0) {
         sb_log("[*] late bind kallsyms failed rc=%ld errno=%d\n", rc, errno);
         return -1;
     }
     {
-        int tfd = open(LATE_KPTR_DUMMY, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        int tfd = open(g_late_kptr_dummy, O_WRONLY | O_CREAT | O_TRUNC,
+                       0644);
 
         if (tfd >= 0) {
             (void)!write(tfd, "2", 1);
             close(tfd);
         }
     }
-    rc = syscall(LATE_ARM64_SYS_MOUNT, (long)LATE_KPTR_DUMMY,
+    rc = syscall(LATE_ARM64_SYS_MOUNT, (long)g_late_kptr_dummy,
                  (long)"/proc/sys/kernel/kptr_restrict", 0L,
                  (long)LATE_MS_BIND_, 0L);
     if (rc != 0) {
@@ -781,7 +836,8 @@ static void late_apply_policy_patch(void)
     char cmd[2048];
     int rc;
 
-    f = fopen(LATE_POLICY_SCRIPT, "w");
+    late_init_paths();
+    f = fopen(g_late_policy_script, "w");
     if (!f) {
         sb_log("[*] late policy script open failed errno=%d\n", errno);
         return;
@@ -822,10 +878,10 @@ static void late_apply_policy_patch(void)
     fflush(f);
     fsync(fileno(f));
     fclose(f);
-    chmod(LATE_POLICY_SCRIPT, 0644);
+    chmod(g_late_policy_script, 0644);
 
     snprintf(cmd, sizeof(cmd), "'%s' debug su < '%s' 2>&1",
-             g_late_ksud, LATE_POLICY_SCRIPT);
+             g_late_ksud, g_late_policy_script);
     {
         FILE *pp = popen(cmd, "r");
         char line[512];
@@ -887,6 +943,10 @@ static int late_load_attempt(uint64_t slide, const struct sock_filter *filter,
     uint64_t kobj = 0, data = 0;
     int live;
 
+    if (!g_late_ksud[0]) {
+        sb_log("[*] late-load: retrying manager resolution after root\n");
+        (void)resolve_manager();
+    }
     if (!g_late_ksud[0]) {
         sb_log("[*] late-load skipped: no manager/ksud\n");
         return -1;

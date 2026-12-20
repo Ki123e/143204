@@ -159,6 +159,7 @@ def main():
         ("sym_selinux_state", "selinux_state"),
         ("sym_module_notify_list", "module_notify_list"),
         ("sym_tracepoint_sys_exit", "__tracepoint_sys_exit"),
+        ("sym_init_task", "init_task"),
     ]:
         check(key, profile[key], syms.get(symbol, 0))
         check_true("symbol exists: " + symbol, symbol in syms)
@@ -226,6 +227,20 @@ def main():
     check("binder_proc.freeze_wait", f["freeze_wait"], 120)
     check("binder_proc.freeze_wait.head (self offset)", f["freeze_wait"] + 8,
           profile["binder_self_off"])
+
+    # App-context seccomp bypass: current task list and seccomp state.
+    size, f = layout.fields("task_struct")
+    check("task_struct.tasks", f["tasks"], profile["task_tasks_off"])
+    check("task_struct.pid", f["pid"], profile["task_pid_off"])
+    check("task_struct.cred", f["cred"], profile["task_cred_off"])
+    check("task_struct.seccomp", f["seccomp"], profile["task_seccomp_off"])
+    size, f = layout.fields("thread_info")
+    check("thread_info.flags", f["flags"], profile["task_flags_off"])
+    size, f = layout.fields("seccomp")
+    check("seccomp.mode", f["mode"], 0)
+    check_true("TIF_SECCOMP == 11",
+               ival(profile["tif_seccomp_bit"]) == 11,
+               "(arch/arm64/include/asm/thread_info.h)")
 
     # pipe_buffer.
     size, f = layout.fields("pipe_buffer")
