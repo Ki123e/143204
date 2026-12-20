@@ -472,6 +472,8 @@ public class MainActivity extends Activity {
         exec("mkdir -p " + DIR + " && cp -f "
                 + new File(getExternalFilesDir(null), "kit").getAbsolutePath()
                 + "/* " + DIR + "/ && chmod 755 " + DIR + "/uar; "
+                + "S2=$(stat -c%s /data/local/tmp/ksyms_raw.txt 2>/dev/null); "
+                + "[ \"$S2\" = \"$(stat -c%s " + DIR + "/ksyms_raw.txt 2>/dev/null)\" ] || "
                 + "cp -f " + DIR + "/ksyms_raw.txt /data/local/tmp/ksyms_raw.txt 2>/dev/null || true; "
                 + "echo DEPLOY_OK", new Callback() {
             public void onDone(String out) {
