@@ -240,11 +240,11 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-目标内核适配链。v2.6 起界面顶部可选 **143204**、**99235** 或
+目标内核适配链。v2.7 起界面顶部可选 **143204**、**99235** 或
 **99490**，可切换并可点
 管理器行选择 MGR（143204 传 `UAR_MANAGER`，99235 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 10 / versionName 2.6，覆盖安装
+- package：`com.ki123e.root`（versionCode 11 / versionName 2.7，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
@@ -311,7 +311,7 @@ cd app-shizuku
 Shizuku；本 APK 不依赖 app 域 seccomp 绕过，因此不会重跑 app 域那条
 未验证的写 #1/#2 路径。
 
-### 5.3 速度优化（v2.1，v2.2 沿用）
+### 5.3 速度优化（v2.1，v2.7 继续优化）
 
 143204 的耗时几乎全部等于 Stage B 的重试次数；5.31s 是 KASLR/cred
 首轮命中、写阶段只重试 13 次的快路径，31s 则是约 31 次重试的常态。
@@ -321,8 +321,10 @@ v2.1 做了三类优化：
    `(delay,lead,qlag)` 配置 `(28,0,2000)` 出现 3/3 次成功，
    `(16,30000,0)`、`(32,10000,2000)`、`(18,30000,0)` 各 2/3，
    `(28,30000,0)`、`(32,30000,0)`、`(24,10000,0)` 各 2/2。
-   现在每次写先从这 7 个配置开始，再走原有 66 个配置的 cycle，并且
-   每次写重置优先级。
+   现在每次写先从这组配置开始，再走原有 66 个配置的 cycle。
+   v2.7 又加入上次成功的 timing 配置作为下一写的首选，并把日志中
+   实测成功的 `(32,0,2000)`、`(24,30000,0)`、`(18,10000,0)` 提到
+   优先表（共 10 个），减少盲试。
 2. **CapEff 后提高优先级**：写完 `cap_effective.lo` 后调用
    `setpriority(PRIO_PROCESS,0,-20)`，让后续 timing 敏感的写尽量不被
    后台进程抢占；新创建的 race 线程继承 nice。

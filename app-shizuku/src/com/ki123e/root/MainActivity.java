@@ -607,7 +607,7 @@ public class MainActivity extends Activity {
                 note += "（当前 " + uptimeSec + "s）";
             }
         } else {
-            note = "143204：TCP OAR 链路，已验证 shell 链；快路径 5.31s，重试多时约 30s";
+            note = "143204：TCP OAR shell 链；v2.1 时序优先 + 上次成功时序复用，快路径约 5.31s";
         }
         if (loaded && suOk) note += " · 已提权，切换链路需重启";
         chainNote.setText(note);
