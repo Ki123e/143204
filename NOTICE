@@ -53,3 +53,11 @@ app-shizuku/assets-99490:
   6.12.81 g84df9a and scans all CPUs because UHID device add runs in a
   kworker on this build.  The corresponding source is included in
   chain99490-src/ with its MPL-2.0 LICENSE.
+
+CVE-2026-99490 fast path binary in app-shizuku/assets-99490/p3pd2505
+(sha256 44d5d4476c0fb2d8ed274e39d54d9665601ebe7d17a525dd5f13cbb0b831f316)
+was extracted from the user-supplied NagasakiUltra 2.1.0 APK
+(com.thusspoke.soyo, assets/oneroot.bin, g84df9a ELF segment) and is
+invoked with the NagasakiUltra documented environment
+(CHAIN_MERGE_S23=1, CHAIN_INPROC_RESTORE=1, CHAIN_SKIP_S4=1,
+CHAIN_SESSION_S=8, CHAIN_NO_EXTRACT, P3_DENSE_MS=300).

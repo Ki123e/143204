@@ -240,11 +240,11 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-目标内核适配链。v2.4 起界面顶部可选 **143204**、**99235** 或
+目标内核适配链。v2.5 起界面顶部可选 **143204**、**99235** 或
 **99490**，可切换并可点
 管理器行选择 MGR（143204 传 `UAR_MANAGER`，99235 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 8 / versionName 2.4，覆盖安装
+- package：`com.ki123e.root`（versionCode 9 / versionName 2.5，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
@@ -255,9 +255,13 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
   部署到 `/data/local/tmp/r99235/`；带 `SETTLE=180` 开机沉降检查，
   run.sh 还要完成 ksud install、post-fs-data/services、SELinux policy
   补丁和 vr tracepoint 中和
-- **99490 链**：`p3pd2505`（静态 aarch64）部署到
-  `/data/local/tmp/chain99490/`，传 `MGR` 作为 `CHAIN_MANAGER`；链内
-  profile 已按目标 g84df9a 重新取地址/调用点，目标 kallsyms 已嵌入
+- **99490 链**：`p3pd2505`（NagasakiUltra 目标 g84df9a fast path
+  二进制）部署到 `/data/local/tmp/chain99490/`；`run.sh` 先从
+  `MGR`/`/data/local/tmp/ksud_pkg` 找管理器 `ksud`，预提取
+  `android16-6.12_kernelsu.ko` 到 `/data/local/tmp/ksu.ko`，再以
+  `CHAIN_MERGE_S23=1 CHAIN_INPROC_RESTORE=1 CHAIN_SKIP_S4=1
+  CHAIN_SESSION_S=8 CHAIN_NO_EXTRACT=1 P3_DENSE_MS=300 timeout 90`
+  运行
 - 通过 Shizuku 执行：
 
 ```sh
@@ -274,21 +278,19 @@ MGR=<mgr> sh /data/local/tmp/chain99490/run.sh 2>&1
   自动打开管理器、打开管理器与复制日志；99235 链会解析
   `STEP=su_ok`/`RESULT=OK` 并显示同名耗时统计
 
-**99490 移植说明：** `chain99490-src/` 是 Yunnijian PD2505 6.12.58
-（gdf8d34）MPL-2.0 独立框架的 6.12.81 g84df9a 适配版：
+**99490 快速链说明：** v2.4 的 `chain99490-src` 全 CPU 扫描移植会出现
+S1 超过 10s、子进程继续运行而父进程 park 的问题（app 等到管道关闭显示
+538s）。v2.5 改用 NagasakiUltra 2.1.0 的目标 `g84df9a` fast path：
 
-- 结构偏移与目标 BTF 一致（hid/wacom/uhid/cred）；
-- profile 符号地址、HID/Wacom/SKB 调用返回地址按目标 `vmlinux` 重新取值；
-- UHID 设备在 6.12.81 由 kworker 完成 `hid_allocate_device`，原 CPU0 +
-  自身 pid 的 scan 看不到分配，已改为全 CPU/跨 pid 扫描；
-- 因全 CPU 扫描更慢，99490 `run.sh` 把 S1/S2 会话预算从 2s 放宽到
-  10s、S3 从 12s 放宽到 30s（`CHAIN_SESSION_S`/`CHAIN_SESSION_S3`）；
-- 已在目标上真实跑过非破坏性阶段：`check` 通过、`slide` 取到
-  `0x1384800000`、`work` 确认 Wacom shared->pen/mode-change 路径可到达
-  笔设备；
-- 真正的 `run`（S1-S4 destructive race + late-load）尚未在这个 boot
-  上做真机复测，**属于实验链/一次干净 boot 机会**；请只在重启后选择
-  99490 测试。
+- 目标结构偏移与 BTF 一致（hid/wacom/uhid/cred）；
+- 目标符号/call-site 和 kallsyms 已内嵌；
+- 关键优化：`CHAIN_MERGE_S23` 合并 S2+S3、`CHAIN_INPROC_RESTORE` 在
+  进程内恢复 PHLE、`CHAIN_SKIP_S4` 跳过 S4、`P3_DENSE_MS=300`；
+- 在干净 boot 上复现成功：`chain root_live_at=709ms`，
+  `finit rc=0`，`chain done kernelsu_live=true total=1024ms`，
+  policy apply/restore 完成；
+- `chain99490-src/` 的全 CPU 扫描版仍保留作为研究源码，但 v2.5 app
+  实际使用的是 fast path 二进制。
 
 构建（需要 Shizuku API jars，已放在 `app-shizuku/libs/`）：
 

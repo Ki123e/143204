@@ -572,7 +572,7 @@ public class MainActivity extends Activity {
         if (chainNote == null) return;
         String note;
         if (CHAIN_99490.equals(selectedChain)) {
-            note = "99490：Wacom/UHID 8B 写链（6.12.81 移植版，实验性；需 clean boot）";
+            note = "99490：Wacom/UHID fast path（S23+inproc restore，约1s；需 clean boot）";
         } else if (CHAIN_99235.equals(selectedChain)) {
             note = "99235：tracefs 链路，需 uptime ≥180s，成功后做 KSU 收尾/策略修复";
             if (uptimeSec >= 0 && uptimeSec < 180) {
@@ -943,6 +943,13 @@ public class MainActivity extends Activity {
                 } else {
                     if (line.contains("chain S1")) {
                         setStatus("99490 S1（" + fmt(elapsedMs()) + "）");
+                    }
+                    if (line.contains("chain S23")) {
+                        if (rootMs < 0) rootMs = elapsedMs();
+                        setStatus("99490 S23/inproc finit（" + fmt(elapsedMs()) + "）");
+                    }
+                    if (line.contains("chain root_live_at")) {
+                        if (rootMs < 0) rootMs = elapsedMs();
                     }
                     if (line.contains("chain S2")) {
                         if (rootMs < 0) rootMs = elapsedMs();
