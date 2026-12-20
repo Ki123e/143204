@@ -52,9 +52,9 @@ listener 与 connected 之间的非法角色迁移。
 `skb_init` 以 size 504、flags `0x110` 创建 `skbuff_fclone_cache`，与
 512 B slab 几何一致。
 
-主链不调用 `commit_creds`，默认不依赖模块加载或 KernelSU/管理器；可选
-`--late-load` 会在拿到 root 后按 99235/99490 的已验证流程加载本机已安装的
-KernelSU 系管理器模块。
+主链不调用 `commit_creds`，不依赖模块加载或 KernelSU/管理器。可选的
+KernelSU late-load 代码保留在 `src/lateload.inc`，但本构建**不启用**：
+见下方“已知问题：late-load 的 64 位热指针”。
 
 ## 3. 完整链路
 
@@ -92,7 +92,7 @@ KernelSU 系管理器模块。
    Android NDK**（跳过 beta/rc），下载后用其自带的 clang 以 API 级别最高的
    arm64 包装器编译静态可执行文件。CI 设置 `UAR_FORCE_LATEST_NDK=1`，强制
    忽略 runner 预装的旧 NDK；
-3. 打包 `uar`、profile、ksyms_raw、run 脚本、构建信息并上传 artifact。
+3. 打包 `uar`、profile、run 脚本、构建信息并上传 artifact。
 
 本地手动构建（需要网络下载 NDK）等价于：
 
@@ -104,7 +104,6 @@ UAR_FORCE_LATEST_NDK=1 ./build.sh
 
 - `build/uar`：静态链接 arm64 Android ELF；
 - `build/uar_profile.json`：本目标内核 profile；
-- `build/ksyms_raw.txt`：完整 kallsyms（`--late-load` 生成 live kallsyms 用）；
 - `build/run_143204.sh`：adb 推送/启动辅助脚本；
 - `build/build-info.txt`：NDK/clang 版本和 SHA-256。
 
@@ -119,7 +118,6 @@ UAR_FORCE_LATEST_NDK=1 ./build.sh
 # 推送
 adb push uar /data/local/tmp/uar
 adb push uar_profile.json /data/local/tmp/uar_profile.json
-adb push ksyms_raw.txt /data/local/tmp/ksyms_raw.txt
 adb shell chmod 755 /data/local/tmp/uar
 
 # 先跑非破坏性预检（不触发漏洞，不启动竞态）
@@ -137,15 +135,9 @@ adb shell /data/local/tmp/uar --profile /data/local/tmp/uar_profile.json \
   --serve 14444
 adb forward tcp:14444 tcp:14444
 nc 127.0.0.1 14444
-
-# 可选：root 后自动加载本机已安装的 KernelSU 系管理器模块
-adb shell /data/local/tmp/uar --profile /data/local/tmp/uar_profile.json \
-  --late-load
-# 管理器探测顺序：SukiSU Nova/Ultra、KernelSU-Next、KernelSU 官方、
-# ReSukiSU、FinaSU、YukiSU；也可用 UAR_MANAGER=<包名> 指定。
 ```
 
-也可以使用 `tools/run_143204.sh {push|check|shell|late [command]|cmd '...'|serve [port]}`。
+也可以使用 `tools/run_143204.sh {push|check|shell|cmd '...'|serve [port]}`。
 
 `--check` 会核对：CPU 数量、`Seccomp: 0`、SELinux enforce 可读、
 `/dev/binder` 可打开、`skbuff_fclone_cache` / `kmalloc-1k` / `kmalloc-2k`
@@ -184,14 +176,16 @@ ROOT_OK uid=0 euid=0 ... CapBnd=0xffffffffffffffff enforce=0
   备份数据，并准备重启。
 - 运行过程中若在写 #1/#2（尚无 kprobe verifier）出现 reclaim miss，可能
   panic；写 #3 起 verifier 会安全放弃 miss 并重试。
-- `--late-load` 是可选的第二收尾；失败不会阻止 root shell。对 6.12.81
-  g84df9a 采用 99235 验证的 `hooks_defend` `/sys/kernel/bsp_security/unlocked`
-  一次性锁解锁路径，不写 `module_notify_list+0x40`（99235 实测会 panic），
-  并在加载前把 `__tracepoint_sys_exit.funcs`（+0x48）清零，避免 vivo `vr`
-  探针击杀 euid 0 任务；KSU Live 后执行 `ksud install` / `post-fs-data` /
-  `services`，再补 SELinux allow/permissive 策略。该路径只改本次 boot 的内存，
-  不写分区或系统设置。默认保持 permissive 以保留 root-shell 回退；设置
-  `UAR_RESTORE_ENFORCING=1` 会在收尾时通过正常 sysfs 恢复 Enforcing。
+- **已知问题：late-load 的 64 位热指针。** 2026-12-20 的真机日志显示，
+  核心链已经成功完成 KASLR 泄漏、cred 泄漏、SELinux permissive 和
+  `cap_effective` 写入；随后 `--late-load` 试图把
+  `__tracepoint_sys_exit.funcs`（64 位指针）清零。该写原语是 32 位减法，
+  清零低 32 位后到清零高 32 位之间，指针短暂变成
+  `0xffffffXX00000000` 并被每个 syscall exit 解引用，导致内核崩溃。
+  99235 文档也明确要求这里必须用**原子 8 字节写**（`CVE99235_MODE=w8`），
+  不能拆成两次 32 位写。因此本构建已禁用 `--late-load` 并跳过
+  `__tracepoint_sys_exit.funcs` 清零；核心 root-shell 链不使用任何 64 位
+  热指针拆分写。
 
 ## 7. 文件说明
 
@@ -200,7 +194,7 @@ ROOT_OK uid=0 euid=0 ... CapBnd=0xffffffffffffffff enforce=0
 | `src/uar.c` | Stage A/B、写原语、root 收尾 |
 | `src/stageb.inc` | 512 B txoptions 回收、guard 池、binder cred 泄漏 |
 | `src/kread.inc` | tracefs kprobe 任意读、pre-purge 校验 |
-| `src/lateload.inc` | 可选 KernelSU late-load、管理器探测、hooks_defend 解锁 |
+| `src/lateload.inc` | 保留的 KernelSU late-load 实现；本构建未编译启用（需 8 字节原子写修复 sys_exit 清零） |
 | `src/profile.c/.h` | 运行时 JSON profile 加载与 `uname -r` 校验 |
 | `profiles/g84df9a-6.12.81-cve143204-profile.json` | 本目标 profile |
 | `device/g84df9a/` | 目标内核配置、BTF、kallsyms、boot 元数据 |

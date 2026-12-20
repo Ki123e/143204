@@ -85,7 +85,6 @@ log "Compiling"
 "${CC}" "${CFLAGS[@]}" -o build/uar src/uar.c src/profile.c
 cp -f profiles/g84df9a-6.12.81-cve143204-profile.json build/uar_profile.json
 cp -f tools/run_143204.sh build/run_143204.sh
-cp -f device/g84df9a/ksyms.txt build/ksyms_raw.txt
 chmod 755 build/uar build/run_143204.sh
 
 if command -v file >/dev/null 2>&1; then
@@ -107,10 +106,8 @@ fi
     "${CC}" --version | head -1 | sed 's/^/clang=/'
     printf 'git_commit='
     git -C "$ROOT" rev-parse HEAD 2>/dev/null || printf 'unknown\n'
-    sha256sum build/uar build/uar_profile.json build/run_143204.sh \
-        build/ksyms_raw.txt
+    sha256sum build/uar build/uar_profile.json build/run_143204.sh
 } > build/build-info.txt
 
 log "Build complete: build/uar"
-ls -lh build/uar build/uar_profile.json build/run_143204.sh \
-    build/ksyms_raw.txt build/build-info.txt
+ls -lh build/uar build/uar_profile.json build/run_143204.sh build/build-info.txt
