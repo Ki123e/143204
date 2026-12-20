@@ -240,11 +240,11 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-目标内核适配链。v2.3 起界面顶部可选 **143204**、**99235** 或
+目标内核适配链。v2.4 起界面顶部可选 **143204**、**99235** 或
 **99490**，可切换并可点
 管理器行选择 MGR（143204 传 `UAR_MANAGER`，99235 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 7 / versionName 2.3，覆盖安装
+- package：`com.ki123e.root`（versionCode 8 / versionName 2.4，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
@@ -281,6 +281,8 @@ MGR=<mgr> sh /data/local/tmp/chain99490/run.sh 2>&1
 - profile 符号地址、HID/Wacom/SKB 调用返回地址按目标 `vmlinux` 重新取值；
 - UHID 设备在 6.12.81 由 kworker 完成 `hid_allocate_device`，原 CPU0 +
   自身 pid 的 scan 看不到分配，已改为全 CPU/跨 pid 扫描；
+- 因全 CPU 扫描更慢，99490 `run.sh` 把 S1/S2 会话预算从 2s 放宽到
+  10s、S3 从 12s 放宽到 30s（`CHAIN_SESSION_S`/`CHAIN_SESSION_S3`）；
 - 已在目标上真实跑过非破坏性阶段：`check` 通过、`slide` 取到
   `0x1384800000`、`work` 确认 Wacom shared->pen/mode-change 路径可到达
   笔设备；
