@@ -13,3 +13,7 @@ __pycache__/
 /app-shizuku/out/
 /app-shizuku/root.apk
 /app-shizuku/root.apk.idsig
+
+/app-143204root/out/
+/app-143204root/*.apk
+/app-143204root/*.idsig
