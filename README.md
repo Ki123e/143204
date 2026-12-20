@@ -203,6 +203,14 @@ UAR_BIN=/path/to/uar ./app/build.sh
 构建脚本在 arm64 宿主上通过 `qemu-x86_64-static` 调用 x86_64
 build-tools 的 `aapt2`，其余步骤用 Java 17、d8、zipalign、apksigner。
 
+APK v1.1 的界面包含：
+
+- 自动滚到底的完整日志框（每行带“点击后 elapsed 秒”时间戳）；
+- 实时耗时条与总结：`点击 -> ROOT_OK`、`点击 -> KSU Live`、
+  `点击 -> 管理器启动`、`点击 -> native 结束`；
+- “成功后自动打开 FinaSU（1.5s 稳定）”复选框，默认开启；
+- “打开 FinaSU”和“复制日志”按钮，便于失败时提交完整日志。
+
 app 域与 shell 域的关键差异：zygote 的 seccomp 过滤器会杀死
 `finit_module(2)` 和 `mount(2)`。因此 native 检测到
 `/proc/self/status` 的 `Seccomp != 0` 后：
