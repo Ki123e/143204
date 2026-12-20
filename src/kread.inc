@@ -15,6 +15,7 @@
 
 static char g_trace_root[160] = TRACE_DEFAULT_ROOT;
 static int g_kread_app_mode = -1;
+static int g_kread_app_announced;
 
 static int kread_probe_seccomp_mode(void)
 {
@@ -227,6 +228,10 @@ static int kread_addrs(const uint64_t *addrs, int n, uint64_t *out)
 
     if (n < 1 || n > 8)
         return -1;
+    if (app && !g_kread_app_announced) {
+        g_kread_app_announced = 1;
+        sb_log("[*] kread: app trigger ns_capable + prlimit64\n");
+    }
     seq++;
     snprintf(name, sizeof(name), "rd%u", seq);
     snprintf(needle, sizeof(needle), "%s:", name);
