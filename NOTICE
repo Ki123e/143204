@@ -28,3 +28,10 @@ rewritten in C for this repository):
 Target artifacts under device/g84df9a/ are extracted from the target
 boot.img (kernel release 6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k):
 kernel config, embedded BTF blob, recovered kallsyms and boot metadata.
+
+Shizuku client jars (api.jar, provider.jar, aidl.jar, shared.jar):
+  Shizuku by RikkaApps, Apache-2.0
+  https://github.com/RikkaApps/Shizuku
+  Used by app-shizuku to execute the verified 143204 shell binary as uid 2000.
+  The Shizuku permission/model (Shizuku.pingBinder/requestPermission and
+  IShizukuService.newProcess) follows the reference 99235 app by Yunnijian.

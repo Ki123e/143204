@@ -235,6 +235,43 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 下才有 late-load 管理器可用；成功后同样会留下 hazard keeper，重启前不要
 强杀相关进程。
 
+### 5.2 Shizuku 版 root APK（推荐，替代 app 域直跑）
+
+`app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
+`untrusted_app` 直接执行 143204，而是通过 Shizuku 的
+`IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
+**已真机验证的 shell 版二进制**（`uar` b7778405…，5.31s 那条链）。
+
+- package：`com.ki123e.root`（versionCode 4 / versionName 2.0，覆盖安装
+  原 app 版）；label：`root`
+- Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
+  `rikka.shizuku.ShizukuProvider`
+- App 将 `uar`、`uar_profile.json`、`ksyms_raw.txt`、`run.sh` 从 assets
+  部署到 `/data/local/tmp/uar143204/`
+- 通过 Shizuku 执行：
+
+```sh
+cd /data/local/tmp/uar143204
+./uar --profile ./uar_profile.json --late-load --cmd 'id'
+```
+
+- 界面提供 Shizuku/内核/KSU/su/管理器状态、实时日志、点击到
+  ROOT_OK/KSU Live/FinaSU 管理器启动/native 结束的耗时、成功后 1.5s
+  自动打开管理器、打开管理器与复制日志
+
+构建（需要 Shizuku API jars，已放在 `app-shizuku/libs/`）：
+
+```sh
+cd app-shizuku
+./build.sh    # 默认使用上面已验证的 shell 二进制/profile
+# 输出 app-shizuku/root.apk
+```
+
+前置：手机已安装并运行 Shizuku，且 `root` 已获得 Shizuku 授权。Shizuku
+没启动时界面会显示“Shizuku 未授权/未运行”，需要先用 adb/无线调试启动
+Shizuku；本 APK 不依赖 app 域 seccomp 绕过，因此不会重跑 app 域那条
+未验证的写 #1/#2 路径。
+
 ## 6. 重要限制与现场注意
 
 - **必须重启清理**：发生成功 race 后，被保留的 socket 与 stale OOO 状态只能
