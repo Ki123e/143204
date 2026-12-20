@@ -90,6 +90,8 @@ fi
 "$JAVA" -jar "$APKSIGNER_JAR" sign \
     --ks "$KEYSTORE" --ks-pass "pass:$KSPASS" \
     --key-pass "pass:$KSPASS_KEY" --ks-key-alias "$KSALIAS" \
+    --v1-signing-enabled true --v2-signing-enabled true \
+    --v3-signing-enabled true \
     --out "$HERE/root.apk" "$OUT/aligned.apk"
 "$JAVA" -jar "$APKSIGNER_JAR" verify --print-certs "$HERE/root.apk" | head -6
 ls -lh "$HERE/root.apk"

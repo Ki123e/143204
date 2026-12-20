@@ -185,6 +185,44 @@ kernelsu 331776 2 - Live ...
 随后 `su -c id` 返回 `uid=0(root)`，SELinux context 为 `u:r:ksu:s0`，
 `enforce=1`。
 
+### 5.1 独立 APK：label=root（无 adb / Shizuku）
+
+`app/` 是手机端一键版：普通 app 进程直接执行
+`nativeLibraryDir/libuar.so`，由 Java 把 `uar_profile.json`、
+`ksyms_raw.txt` 放进自己的 files 目录，并复制本机已安装 KSU 管理器
+（含 FinaSU `me.yuki.fina`）的 `libksud.so` 到 files 目录后启动 143204。
+不需要 adb，也不需要 Shizuku。
+
+构建：
+
+```sh
+UAR_BIN=/path/to/uar ./app/build.sh
+# 输出 app/root.apk（debug 签名，可直接侧载）
+```
+
+构建脚本在 arm64 宿主上通过 `qemu-x86_64-static` 调用 x86_64
+build-tools 的 `aapt2`，其余步骤用 Java 17、d8、zipalign、apksigner。
+
+app 域与 shell 域的关键差异：zygote 的 seccomp 过滤器会杀死
+`finit_module(2)` 和 `mount(2)`。因此 native 检测到
+`/proc/self/status` 的 `Seccomp != 0` 后：
+
+1. kread 改用 `ns_capable` kprobe，触发 syscall 改为
+   `prlimit64(1, RLIMIT_NOFILE, NULL, ...)`（pd 1 是 uid 0，app uid 触发
+   `ns_capable`），避免调用被禁的 `finit_module`；
+2. 完成第二笔写入后，通过 `init_task.tasks` 从尾部向前遍历，找到当前
+   tid 的 `task_struct`，用 verifier 保护的 `sock_ofree` 写清除
+   `thread_info.flags` 的 `TIF_SECCOMP`（bit 11）和
+   `task->seccomp.mode`；
+3. 之后切回原有 `capable + finit_module` kread 触发，ksud late-load 的
+   `mount(2)` / `finit_module(2)` 全部在无 seccomp 的子进程中运行。
+
+注意：app 域无法读取 `/proc/slabinfo`，链内自动回退到固定预排空；第一版
+APK 的 app-mode seccomp 绕过尚未在真机上验证，且仍保留写 #1/#2 无
+verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安装的环境
+下才有 late-load 管理器可用；成功后同样会留下 hazard keeper，重启前不要
+强杀相关进程。
+
 ## 6. 重要限制与现场注意
 
 - **必须重启清理**：发生成功 race 后，被保留的 socket 与 stale OOO 状态只能
@@ -224,7 +262,9 @@ kernelsu 331776 2 - Live ...
 | `src/stageb.inc` | 512 B txoptions 回收、guard 池、binder cred 泄漏 |
 | `src/kread.inc` | tracefs kprobe 任意读、pre-purge 校验 |
 | `src/lateload.inc` | 最小 FinaSU/KernelSU late-load、管理器探测、hooks_defend unlocked 解锁 |
+| `src/appmode.inc` | app 域 `init_task` 任务遍历、TIF_SECCOMP/seccomp.mode 清除 |
 | `src/profile.c/.h` | 运行时 JSON profile 加载与 `uname -r` 校验 |
+| `app/` | 独立 `root` APK 源码与构建脚本 |
 | `profiles/g84df9a-6.12.81-cve143204-profile.json` | 本目标 profile |
 | `device/g84df9a/` | 目标内核配置、BTF、kallsyms、boot 元数据 |
 | `tools/verify_profile.py` | profile ↔ BTF/符号静态校验 |
