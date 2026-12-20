@@ -27,9 +27,9 @@ KSPASS="${KSPASS:-android}"
 KSPASS_KEY="${KSPASS_KEY:-android}"
 KSALIAS="${KSALIAS:-androiddebugkey}"
 
-UAR_BIN="${UAR_BIN:-/root/workspace/143204/out/uar-143204-android16-arm64/uar}"
-PROFILE="${PROFILE:-/root/workspace/143204/out/uar-143204-android16-arm64/uar_profile.json}"
-KSYMS="${KSYMS:-/root/workspace/143204/out/uar-143204-android16-arm64/ksyms_raw.txt}"
+UAR_BIN="${UAR_BIN:-/root/workspace/143204/out/root-shizuku/uar}"
+PROFILE="${PROFILE:-/root/workspace/143204/out/root-shizuku/uar_profile.json}"
+KSYMS="${KSYMS:-/root/workspace/143204/out/root-shizuku/ksyms_raw.txt}"
 
 for f in "$UAR_BIN" "$PROFILE" "$KSYMS" "$HERE/run.sh"; do
     [[ -f "$f" ]] || { echo "missing file: $f" >&2; exit 1; }

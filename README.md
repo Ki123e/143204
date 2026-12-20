@@ -263,7 +263,7 @@ cd /data/local/tmp/uar143204
 
 ```sh
 cd app-shizuku
-./build.sh    # 默认使用上面已验证的 shell 二进制/profile
+./build.sh    # 默认使用 out/root-shizuku/uar 的 v2.1 优化二进制/profile
 # 输出 app-shizuku/root.apk
 ```
 
