@@ -235,15 +235,16 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 下才有 late-load 管理器可用；成功后同样会留下 hazard keeper，重启前不要
 强杀相关进程。
 
-### 5.2 Shizuku 版 root APK（143204 / 99235 双链可切换）
+### 5.2 Shizuku 版 root APK（143204 / 99235 / 99490 三链可切换）
 
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-目标内核适配链。v2.2 起界面顶部可选 **143204** 或 **99235**，可切换并可点
+目标内核适配链。v2.3 起界面顶部可选 **143204**、**99235** 或
+**99490**，可切换并可点
 管理器行选择 MGR（143204 传 `UAR_MANAGER`，99235 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 6 / versionName 2.2，覆盖安装
+- package：`com.ki123e.root`（versionCode 7 / versionName 2.3，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
@@ -254,6 +255,9 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
   部署到 `/data/local/tmp/r99235/`；带 `SETTLE=180` 开机沉降检查，
   run.sh 还要完成 ksud install、post-fs-data/services、SELinux policy
   补丁和 vr tracepoint 中和
+- **99490 链**：`p3pd2505`（静态 aarch64）部署到
+  `/data/local/tmp/chain99490/`，传 `MGR` 作为 `CHAIN_MANAGER`；链内
+  profile 已按目标 g84df9a 重新取地址/调用点，目标 kallsyms 已嵌入
 - 通过 Shizuku 执行：
 
 ```sh
@@ -261,6 +265,8 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 UAR_MANAGER=<mgr> sh /data/local/tmp/uar143204/run.sh 2>&1
 # 99235
 MGR=<mgr> sh /data/local/tmp/r99235/run.sh 2>&1
+# 99490
+MGR=<mgr> sh /data/local/tmp/chain99490/run.sh 2>&1
 ```
 
 - 界面提供 Shizuku/内核/KSU/su/管理器状态、实时日志、点击到
@@ -268,12 +274,19 @@ MGR=<mgr> sh /data/local/tmp/r99235/run.sh 2>&1
   自动打开管理器、打开管理器与复制日志；99235 链会解析
   `STEP=su_ok`/`RESULT=OK` 并显示同名耗时统计
 
-**99490：** 当前仓库/工作区只有 PD2463 / 6.12.58 的 RootGate 99490
-资产，以及 PD2505 6.12.58 的 99490 源码；没有目标
-`6.12.81 g84df9a` 的 99490 profile/二进制。把属性/内核不匹配的 99490
-硬塞进此 app 会在配置校验或第一次 race 时直接失败，所以 v2.2 的第三条
-链路暂未启用；如果提供该目标可用的 99490 1.0s 包/资产，可直接按同一
-assets/run 结构增加第三项。
+**99490 移植说明：** `chain99490-src/` 是 Yunnijian PD2505 6.12.58
+（gdf8d34）MPL-2.0 独立框架的 6.12.81 g84df9a 适配版：
+
+- 结构偏移与目标 BTF 一致（hid/wacom/uhid/cred）；
+- profile 符号地址、HID/Wacom/SKB 调用返回地址按目标 `vmlinux` 重新取值；
+- UHID 设备在 6.12.81 由 kworker 完成 `hid_allocate_device`，原 CPU0 +
+  自身 pid 的 scan 看不到分配，已改为全 CPU/跨 pid 扫描；
+- 已在目标上真实跑过非破坏性阶段：`check` 通过、`slide` 取到
+  `0x1384800000`、`work` 确认 Wacom shared->pen/mode-change 路径可到达
+  笔设备；
+- 真正的 `run`（S1-S4 destructive race + late-load）尚未在这个 boot
+  上做真机复测，**属于实验链/一次干净 boot 机会**；请只在重启后选择
+  99490 测试。
 
 构建（需要 Shizuku API jars，已放在 `app-shizuku/libs/`）：
 

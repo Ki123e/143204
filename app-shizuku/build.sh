@@ -40,16 +40,18 @@ done
 
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/res" \
-    "$OUT/assets/chain143204" "$OUT/assets/chain99235"
+    "$OUT/assets/chain143204" "$OUT/assets/chain99235" "$OUT/assets/chain99490"
 
 cp "$UAR_BIN" "$OUT/assets/chain143204/uar"
 cp "$PROFILE" "$OUT/assets/chain143204/uar_profile.json"
 cp "$KSYMS" "$OUT/assets/chain143204/ksyms_raw.txt"
 cp "$HERE/run.sh" "$OUT/assets/chain143204/run.sh"
 cp "$HERE/assets-99235/"* "$OUT/assets/chain99235/"
+cp "$HERE/assets-99490/"* "$OUT/assets/chain99490/"
 chmod 755 "$OUT/assets/chain143204/uar" "$OUT/assets/chain143204/run.sh" \
     "$OUT/assets/chain99235/run.sh" "$OUT/assets/chain99235/cve99235" \
-    "$OUT/assets/chain99235/exp_leak" "$OUT/assets/chain99235/kopatch"
+    "$OUT/assets/chain99235/exp_leak" "$OUT/assets/chain99235/kopatch" \
+    "$OUT/assets/chain99490/run.sh" "$OUT/assets/chain99490/p3pd2505"
 
 echo "[1] aapt2 compile/link"
 "$AAPT2" compile --dir "$HERE/res" -o "$OUT/res.zip"

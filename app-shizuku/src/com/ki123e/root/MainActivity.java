@@ -62,8 +62,10 @@ import rikka.shizuku.ShizukuBinderWrapper;
 public class MainActivity extends Activity {
     private static final String DIR_143204 = "/data/local/tmp/uar143204";
     private static final String DIR_99235 = "/data/local/tmp/r99235";
+    private static final String DIR_99490 = "/data/local/tmp/chain99490";
     private static final String CHAIN_143204 = "143204";
     private static final String CHAIN_99235 = "99235";
+    private static final String CHAIN_99490 = "99490";
     private static final int REQ = 4202;
     private static final String TARGET_RELEASE =
             "6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k";
@@ -76,6 +78,9 @@ public class MainActivity extends Activity {
             "chain99235/cve99235_profile.txt", "chain99235/exp_leak",
             "chain99235/profile.json", "chain99235/kopatch",
             "chain99235/ko-syms-full.txt.gz"
+    };
+    private static final String[] ASSETS_99490 = {
+            "chain99490/p3pd2505", "chain99490/run.sh"
     };
     private static final String PREFS = "root_shizuku";
     private static final String PREF_AUTO_OPEN = "auto_open_manager";
@@ -138,6 +143,7 @@ public class MainActivity extends Activity {
     private RadioGroup chainGroup;
     private RadioButton chain143204;
     private RadioButton chain99235;
+    private RadioButton chain99490;
     private FileOutputStream logOut;
     private Runnable ticker;
 
@@ -230,21 +236,33 @@ public class MainActivity extends Activity {
         chain99235.setText("99235");
         chain99235.setTextSize(12.5f);
         chain99235.setId(View.generateViewId());
+        chain99490 = new RadioButton(this);
+        chain99490.setText("99490");
+        chain99490.setTextSize(12.5f);
+        chain99490.setId(View.generateViewId());
         chainGroup.addView(chain143204);
         chainGroup.addView(chain99235);
+        chainGroup.addView(chain99490);
         chainGroup.setOnCheckedChangeListener(
                 new RadioGroup.OnCheckedChangeListener() {
                     @Override
                     public void onCheckedChanged(RadioGroup g, int checkedId) {
                         if (running) return;
-                        selectedChain = (checkedId == chain99235.getId())
-                                ? CHAIN_99235 : CHAIN_143204;
+                        if (checkedId == chain99235.getId()) {
+                            selectedChain = CHAIN_99235;
+                        } else if (checkedId == chain99490.getId()) {
+                            selectedChain = CHAIN_99490;
+                        } else {
+                            selectedChain = CHAIN_143204;
+                        }
                         getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                                 .putString(PREF_CHAIN, selectedChain).apply();
                         updateChainUi();
                     }
                 });
-        if (CHAIN_99235.equals(selectedChain)) {
+        if (CHAIN_99490.equals(selectedChain)) {
+            chain99490.setChecked(true);
+        } else if (CHAIN_99235.equals(selectedChain)) {
             chain99235.setChecked(true);
         } else {
             chain143204.setChecked(true);
@@ -362,7 +380,10 @@ public class MainActivity extends Activity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         selectedChain = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getString(PREF_CHAIN, CHAIN_143204);
-        if (!CHAIN_99235.equals(selectedChain)) selectedChain = CHAIN_143204;
+        if (!CHAIN_99235.equals(selectedChain) &&
+            !CHAIN_99490.equals(selectedChain)) {
+            selectedChain = CHAIN_143204;
+        }
         View page = buildPage();
         setContentView(page, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -542,13 +563,17 @@ public class MainActivity extends Activity {
     }
 
     private String chainCve() {
-        return CHAIN_99235.equals(selectedChain) ? "CVE-2026-99235" : "CVE-2026-143204";
+        if (CHAIN_99235.equals(selectedChain)) return "CVE-2026-99235";
+        if (CHAIN_99490.equals(selectedChain)) return "CVE-2026-99490";
+        return "CVE-2026-143204";
     }
 
     private void updateChainUi() {
         if (chainNote == null) return;
         String note;
-        if (CHAIN_99235.equals(selectedChain)) {
+        if (CHAIN_99490.equals(selectedChain)) {
+            note = "99490：Wacom/UHID 8B 写链（6.12.81 移植版，实验性；需 clean boot）";
+        } else if (CHAIN_99235.equals(selectedChain)) {
             note = "99235：tracefs 链路，需 uptime ≥180s，成功后做 KSU 收尾/策略修复";
             if (uptimeSec >= 0 && uptimeSec < 180) {
                 note += "（当前 " + uptimeSec + "s）";
@@ -715,6 +740,7 @@ public class MainActivity extends Activity {
     private void setChainSelectorEnabled(boolean enabled) {
         if (chain143204 != null) chain143204.setEnabled(enabled);
         if (chain99235 != null) chain99235.setEnabled(enabled);
+        if (chain99490 != null) chain99490.setEnabled(enabled);
     }
 
     private void startRoot() {
@@ -770,17 +796,29 @@ public class MainActivity extends Activity {
                     File outside = getExternalFilesDir(null);
                     if (outside == null) throw new IOException("external files dir null");
                     boolean is99235 = CHAIN_99235.equals(chain);
-                    File kit = new File(outside, is99235 ? "kit99235" : "kit143204");
+                    boolean is99490 = CHAIN_99490.equals(chain);
+                    File kit = new File(outside, is99490 ? "kit99490"
+                            : (is99235 ? "kit99235" : "kit143204"));
                     if (!kit.exists() && !kit.mkdirs()) {
                         throw new IOException("cannot create " + kit);
                     }
-                    String[] assets = is99235 ? ASSETS_99235 : ASSETS_143204;
+                    String[] assets = is99490 ? ASSETS_99490
+                            : (is99235 ? ASSETS_99235 : ASSETS_143204);
                     for (String name : assets) {
                         copyAsset(name, new File(kit, new File(name).getName()));
                     }
                     String kitPath = kit.getAbsolutePath();
                     String cmd;
-                    if (is99235) {
+                    if (is99490) {
+                        cmd = "exec 2>&1\n"
+                                + "KIT='" + kitPath + "'\n"
+                                + "mkdir -p " + DIR_99490 + " 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/\"* " + DIR_99490
+                                + "/ 2>&1 || exit 1\n"
+                                + "chmod 755 " + DIR_99490 + "/p3pd2505 "
+                                + DIR_99490 + "/run.sh 2>&1 || exit 1\n"
+                                + "echo DEPLOY_OK\n";
+                    } else if (is99235) {
                         cmd = "exec 2>&1\n"
                                 + "KIT='" + kitPath + "'\n"
                                 + "mkdir -p " + DIR_99235
@@ -840,6 +878,9 @@ public class MainActivity extends Activity {
         if (CHAIN_99235.equals(chain)) {
             cmd = "MGR='" + (hasMgr ? mgrPkg : "") + "' sh "
                     + DIR_99235 + "/run.sh 2>&1";
+        } else if (CHAIN_99490.equals(chain)) {
+            cmd = "MGR='" + (hasMgr ? mgrPkg : "") + "' sh "
+                    + DIR_99490 + "/run.sh 2>&1";
         } else {
             cmd = (hasMgr ? "UAR_MANAGER='" + mgrPkg + "' " : "")
                     + "sh " + DIR_143204 + "/run.sh 2>&1";
@@ -867,7 +908,7 @@ public class MainActivity extends Activity {
                         sawFail = true;
                         setStatus("失败：VERIFY_FAIL（点击后 " + fmt(elapsedMs()) + "）");
                     }
-                } else {
+                } else if (CHAIN_99235.equals(chain)) {
                     if (line.contains("STEP=su_ok") ||
                         line.contains("STEP=already_loaded") ||
                         line.contains("ALREADY=1")) {
@@ -899,6 +940,30 @@ public class MainActivity extends Activity {
                         line.contains("NOTE=module_live_no_su")) {
                         suNone = true;
                     }
+                } else {
+                    if (line.contains("chain S1")) {
+                        setStatus("99490 S1（" + fmt(elapsedMs()) + "）");
+                    }
+                    if (line.contains("chain S2")) {
+                        if (rootMs < 0) rootMs = elapsedMs();
+                        setStatus("99490 S2（" + fmt(rootMs) + "）");
+                    }
+                    if (line.contains("chain S3")) {
+                        if (rootMs < 0) rootMs = elapsedMs();
+                        setStatus("99490 S3/ksud late-load（"
+                                + fmt(elapsedMs()) + "）");
+                    }
+                    if (line.contains("kernelsu_live=true")) {
+                        sawLate = true;
+                        if (lateMs < 0) lateMs = elapsedMs();
+                        setStatus("99490 kernelsu Live（点击后 "
+                                + fmt(lateMs) + "）");
+                    }
+                    if (line.contains("chain done kernelsu_live=false") ||
+                        line.contains("failed") || line.contains("no hid record") ||
+                        line.contains("abort")) {
+                        sawFail = true;
+                    }
                 }
             }
         }, new DoneCb() {
@@ -908,9 +973,24 @@ public class MainActivity extends Activity {
                 if (error != null) appendLog("native 错误: " + error);
                 appendLog("native 退出码=" + rc + "，耗时=" + fmt(doneMs));
                 boolean is99235 = CHAIN_99235.equals(chain);
-                boolean success = is99235 ? (sawLate && !suNone)
-                                          : (sawRoot && sawLate);
-                if (is99235) {
+                boolean is99490 = CHAIN_99490.equals(chain);
+                boolean success;
+                if (is99490) {
+                    success = rc == 0 && sawLate;
+                } else if (is99235) {
+                    success = sawLate && !suNone;
+                } else {
+                    success = sawRoot && sawLate;
+                }
+                if (is99490) {
+                    if (success) {
+                        setStatus("成功：99490 kernelsu Live");
+                    } else if (sawFail) {
+                        setStatus("失败：99490 链中断（详见日志）");
+                    } else {
+                        setStatus("未确认 99490 成功");
+                    }
+                } else if (is99235) {
                     if (success) {
                         setStatus("成功：99235 RESULT=OK");
                     } else if (suNone) {
@@ -959,6 +1039,9 @@ public class MainActivity extends Activity {
         if (success) {
             if (CHAIN_99235.equals(activeChain)) {
                 setStatus("完成：99235 RESULT=OK " + fmt(lateMs)
+                        + "，管理器启动 " + fmt(launchMs));
+            } else if (CHAIN_99490.equals(activeChain)) {
+                setStatus("完成：99490 kernelsu Live " + fmt(lateMs)
                         + "，管理器启动 " + fmt(launchMs));
             } else {
                 setStatus("完成：KSU Live " + fmt(lateMs)
@@ -1027,7 +1110,10 @@ public class MainActivity extends Activity {
 
     private void updateFinalTiming() {
         final String s;
-        if (CHAIN_99235.equals(activeChain)) {
+        if (CHAIN_99490.equals(activeChain)) {
+            s = "S3 " + fmt(rootMs) + " | live " + fmt(lateMs)
+                    + " | mgr " + fmt(launchMs) + " | script " + fmt(doneMs);
+        } else if (CHAIN_99235.equals(activeChain)) {
             s = "su_ok " + fmt(rootMs) + " | RESULT " + fmt(lateMs)
                     + " | mgr " + fmt(launchMs) + " | script " + fmt(doneMs);
         } else {
@@ -1043,6 +1129,13 @@ public class MainActivity extends Activity {
     }
 
     private String timingSummary() {
+        if (CHAIN_99490.equals(activeChain)) {
+            return "==== 耗时统计 ====\n"
+                    + "点击 -> 链 S2/S3: " + fmt(rootMs) + "\n"
+                    + "点击 -> kernelsu Live: " + fmt(lateMs) + "\n"
+                    + "点击 -> 管理器启动: " + fmt(launchMs) + "\n"
+                    + "点击 -> 脚本结束: " + fmt(doneMs);
+        }
         if (CHAIN_99235.equals(activeChain)) {
             return "==== 耗时统计 ====\n"
                     + "点击 -> su_ok: " + fmt(rootMs) + "\n"

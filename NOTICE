@@ -43,3 +43,13 @@ CVE-2026-99235 PD2505 / 6.12.81 chain assets under app-shizuku/assets-99235:
   derivatives of CVE-2026-99491 GPL-2.0 as recorded in that package's
   README/NOTICE).  The Shizuku app only invokes the chain and bundles the
   same assets so 143204 and 99235 can be selected at runtime.
+
+CVE-2026-99490 target adaptation under chain99490-src and
+app-shizuku/assets-99490:
+  Based on Yunnijian's independent PD2505 CVE-2026-99490 framework
+  (MPL-2.0; src/profile.rs, race.rs, fake.rs, finit.rs, trace.rs,
+  uhid.rs, hid.rs, pair.rs, kwrite.rs, main.rs).  The port updates the
+  profile/call-site addresses and target kallsyms snapshot for
+  6.12.81 g84df9a and scans all CPUs because UHID device add runs in a
+  kworker on this build.  The corresponding source is included in
+  chain99490-src/ with its MPL-2.0 LICENSE.
