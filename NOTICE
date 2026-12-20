@@ -35,3 +35,11 @@ Shizuku client jars (api.jar, provider.jar, aidl.jar, shared.jar):
   Used by app-shizuku to execute the verified 143204 shell binary as uid 2000.
   The Shizuku permission/model (Shizuku.pingBinder/requestPermission and
   IShizukuService.newProcess) follows the reference 99235 app by Yunnijian.
+
+CVE-2026-99235 PD2505 / 6.12.81 chain assets under app-shizuku/assets-99235:
+  cve99235, exp_leak, kopatch, cve99235_profile.txt, profile.json,
+  ko-syms-full.txt.gz and run.sh are taken from the PD2505-99235 source
+  package by Yunnijian (GPL-2.0 project code; harness baseline MPL-2.0;
+  derivatives of CVE-2026-99491 GPL-2.0 as recorded in that package's
+  README/NOTICE).  The Shizuku app only invokes the chain and bundles the
+  same assets so 143204 and 99235 can be selected at runtime.

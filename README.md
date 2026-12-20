@@ -235,29 +235,45 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 下才有 late-load 管理器可用；成功后同样会留下 hazard keeper，重启前不要
 强杀相关进程。
 
-### 5.2 Shizuku 版 root APK（推荐，替代 app 域直跑）
+### 5.2 Shizuku 版 root APK（143204 / 99235 双链可切换）
 
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-**已真机验证的 shell 版二进制**（`uar` b7778405…，5.31s 那条链）。
+目标内核适配链。v2.2 起界面顶部可选 **143204** 或 **99235**，可切换并可点
+管理器行选择 MGR（143204 传 `UAR_MANAGER`，99235 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 4 / versionName 2.0，覆盖安装
+- package：`com.ki123e.root`（versionCode 6 / versionName 2.2，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
-- App 将 `uar`、`uar_profile.json`、`ksyms_raw.txt`、`run.sh` 从 assets
+- **143204 链**：`uar`、`uar_profile.json`、`ksyms_raw.txt`、`run.sh`
   部署到 `/data/local/tmp/uar143204/`
+- **99235 链**：`cve99235`、`exp_leak`、`kopatch`、
+  `cve99235_profile.txt`、`profile.json`、`ko-syms-full.txt.gz`、`run.sh`
+  部署到 `/data/local/tmp/r99235/`；带 `SETTLE=180` 开机沉降检查，
+  run.sh 还要完成 ksud install、post-fs-data/services、SELinux policy
+  补丁和 vr tracepoint 中和
 - 通过 Shizuku 执行：
 
 ```sh
-cd /data/local/tmp/uar143204
-./uar --profile ./uar_profile.json --late-load --cmd 'id'
+# 143204
+UAR_MANAGER=<mgr> sh /data/local/tmp/uar143204/run.sh 2>&1
+# 99235
+MGR=<mgr> sh /data/local/tmp/r99235/run.sh 2>&1
 ```
 
 - 界面提供 Shizuku/内核/KSU/su/管理器状态、实时日志、点击到
   ROOT_OK/KSU Live/FinaSU 管理器启动/native 结束的耗时、成功后 1.5s
-  自动打开管理器、打开管理器与复制日志
+  自动打开管理器、打开管理器与复制日志；99235 链会解析
+  `STEP=su_ok`/`RESULT=OK` 并显示同名耗时统计
+
+**99490：** 当前仓库/工作区只有 PD2463 / 6.12.58 的 RootGate 99490
+资产，以及 PD2505 6.12.58 的 99490 源码；没有目标
+`6.12.81 g84df9a` 的 99490 profile/二进制。把属性/内核不匹配的 99490
+硬塞进此 app 会在配置校验或第一次 race 时直接失败，所以 v2.2 的第三条
+链路暂未启用；如果提供该目标可用的 99490 1.0s 包/资产，可直接按同一
+assets/run 结构增加第三项。
 
 构建（需要 Shizuku API jars，已放在 `app-shizuku/libs/`）：
 
@@ -272,7 +288,7 @@ cd app-shizuku
 Shizuku；本 APK 不依赖 app 域 seccomp 绕过，因此不会重跑 app 域那条
 未验证的写 #1/#2 路径。
 
-### 5.3 速度优化（v2.1）
+### 5.3 速度优化（v2.1，v2.2 沿用）
 
 143204 的耗时几乎全部等于 Stage B 的重试次数；5.31s 是 KASLR/cred
 首轮命中、写阶段只重试 13 次的快路径，31s 则是约 31 次重试的常态。

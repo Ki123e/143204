@@ -1,9 +1,11 @@
 package com.ki123e.root;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
@@ -24,6 +26,8 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -56,15 +60,27 @@ import rikka.shizuku.ShizukuBinderWrapper;
  * 实时显示日志、统计点击到 KSU Live / 启动 FinaSU 的耗时。
  */
 public class MainActivity extends Activity {
-    private static final String DIR = "/data/local/tmp/uar143204";
+    private static final String DIR_143204 = "/data/local/tmp/uar143204";
+    private static final String DIR_99235 = "/data/local/tmp/r99235";
+    private static final String CHAIN_143204 = "143204";
+    private static final String CHAIN_99235 = "99235";
     private static final int REQ = 4202;
     private static final String TARGET_RELEASE =
             "6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k";
-    private static final String[] ASSETS = {
-            "uar", "uar_profile.json", "ksyms_raw.txt", "run.sh"
+    private static final String[] ASSETS_143204 = {
+            "chain143204/uar", "chain143204/uar_profile.json",
+            "chain143204/ksyms_raw.txt", "chain143204/run.sh"
+    };
+    private static final String[] ASSETS_99235 = {
+            "chain99235/run.sh", "chain99235/cve99235",
+            "chain99235/cve99235_profile.txt", "chain99235/exp_leak",
+            "chain99235/profile.json", "chain99235/kopatch",
+            "chain99235/ko-syms-full.txt.gz"
     };
     private static final String PREFS = "root_shizuku";
     private static final String PREF_AUTO_OPEN = "auto_open_manager";
+    private static final String PREF_CHAIN = "chain";
+    private static final String PREF_MANAGER = "manager";
     private static final long SETTLE_MS = 1500L;
     private static final String[] MANAGER_PKGS = {
             "com.sukisu.nova",
@@ -110,6 +126,7 @@ public class MainActivity extends Activity {
     private TextView statusSu;
     private TextView statusMgr;
     private TextView subTitle;
+    private TextView chainNote;
     private TextView statusView;
     private TextView elapsedView;
     private TextView logView;
@@ -118,6 +135,9 @@ public class MainActivity extends Activity {
     private Button openManagerButton;
     private Button copyLogButton;
     private CheckBox autoOpenCheck;
+    private RadioGroup chainGroup;
+    private RadioButton chain143204;
+    private RadioButton chain99235;
     private FileOutputStream logOut;
     private Runnable ticker;
 
@@ -130,10 +150,15 @@ public class MainActivity extends Activity {
     private volatile boolean sawRoot;
     private volatile boolean sawLate;
     private volatile boolean sawFail;
+    private volatile boolean suNone;
     private volatile String mgrPkg = "";
+    private volatile String selectedChain = CHAIN_143204;
+    private volatile String activeChain = CHAIN_143204;
+    private final java.util.List<String> managers = new java.util.ArrayList<>();
     private boolean shizukuOk;
     private boolean loaded;
     private boolean suOk;
+    private long uptimeSec = -1;
     private String kernel = "";
 
     /* ---------------- UI helpers ---------------- */
@@ -195,12 +220,56 @@ public class MainActivity extends Activity {
         slp.topMargin = dp(2);
         root.addView(subTitle, slp);
 
+        chainGroup = new RadioGroup(this);
+        chainGroup.setOrientation(LinearLayout.HORIZONTAL);
+        chain143204 = new RadioButton(this);
+        chain143204.setText("143204");
+        chain143204.setTextSize(12.5f);
+        chain143204.setId(View.generateViewId());
+        chain99235 = new RadioButton(this);
+        chain99235.setText("99235");
+        chain99235.setTextSize(12.5f);
+        chain99235.setId(View.generateViewId());
+        chainGroup.addView(chain143204);
+        chainGroup.addView(chain99235);
+        chainGroup.setOnCheckedChangeListener(
+                new RadioGroup.OnCheckedChangeListener() {
+                    @Override
+                    public void onCheckedChanged(RadioGroup g, int checkedId) {
+                        if (running) return;
+                        selectedChain = (checkedId == chain99235.getId())
+                                ? CHAIN_99235 : CHAIN_143204;
+                        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                                .putString(PREF_CHAIN, selectedChain).apply();
+                        updateChainUi();
+                    }
+                });
+        if (CHAIN_99235.equals(selectedChain)) {
+            chain99235.setChecked(true);
+        } else {
+            chain143204.setChecked(true);
+        }
+        LinearLayout.LayoutParams cgl = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cgl.topMargin = dp(2);
+        root.addView(chainGroup, cgl);
+
+        chainNote = text("", 11.5f, 0xFF5B6670, false);
+        root.addView(chainNote);
+
         LinearLayout statusCard = card();
         statusShizuku = statusRow(statusCard, "Shizuku");
         statusKernel = statusRow(statusCard, "内核");
         statusKsu = statusRow(statusCard, "KernelSU");
         statusSu = statusRow(statusCard, "su");
         statusMgr = statusRow(statusCard, "管理器");
+        statusMgr.setClickable(true);
+        statusMgr.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                showManagerPicker();
+            }
+        });
         root.addView(statusCard);
 
         runButton = new Button(this);
@@ -226,7 +295,7 @@ public class MainActivity extends Activity {
         root.addView(elapsedView);
 
         autoOpenCheck = new CheckBox(this);
-        autoOpenCheck.setText("成功后自动打开 FinaSU（等待 1.5s 稳定）");
+        autoOpenCheck.setText("成功后自动打开管理器（等待 1.5s 稳定）");
         autoOpenCheck.setTextSize(12);
         autoOpenCheck.setTextColor(0xFF202820);
         autoOpenCheck.setChecked(getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -244,7 +313,7 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         openManagerButton = new Button(this);
-        openManagerButton.setText("打开 FinaSU");
+        openManagerButton.setText("打开管理器");
         openManagerButton.setAllCaps(false);
         openManagerButton.setEnabled(false);
         openManagerButton.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
@@ -291,6 +360,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        selectedChain = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(PREF_CHAIN, CHAIN_143204);
+        if (!CHAIN_99235.equals(selectedChain)) selectedChain = CHAIN_143204;
         View page = buildPage();
         setContentView(page, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -303,6 +375,7 @@ public class MainActivity extends Activity {
                 });
         detectManagers();
         loadPrevLog();
+        updateChainUi();
         refresh();
     }
 
@@ -400,21 +473,21 @@ public class MainActivity extends Activity {
             statusKernel.setText("—");
             statusKsu.setText("—");
             statusSu.setText("—");
-            statusMgr.setText(mgrLabel(mgrPkg));
+            updateMgrUi();
             runButton.setText("先启动并授权 Shizuku");
             runButton.setEnabled(true);
             openManagerButton.setEnabled(false);
             elapsedView.setText("耗时: --");
             if (kernel.isEmpty()) {
                 kernel = System.getProperty("os.version", "");
-                subTitle.setText("CVE-2026-143204 · Shizuku shell 模式 · " + kernel);
             }
+            updateChainUi();
             return;
         }
         statusShizuku.setText("已授权");
         statusShizuku.setTextColor(0xFF2F7D32);
         if (kernel.isEmpty()) kernel = System.getProperty("os.version", "");
-        subTitle.setText("CVE-2026-143204 · Shizuku shell 模式 · " + kernel);
+        updateChainUi();
 
         String cmd = "echo K=$(uname -r); "
                 + "echo M=$(getprop ro.product.model); "
@@ -431,10 +504,12 @@ public class MainActivity extends Activity {
                 String u = val(output, "U=", "");
                 if (!k.isEmpty()) {
                     kernel = k;
-                    subTitle.setText("CVE-2026-143204 · Shizuku shell · "
-                            + (m.isEmpty() ? "" : m + " · ") + kernel
-                            + (u.isEmpty() ? "" : " · uptime " + u + "s"));
                 }
+                if (!u.isEmpty()) {
+                    try { uptimeSec = Long.parseLong(u.trim()); }
+                    catch (Throwable ignored) { }
+                }
+                updateChainUi();
                 statusKernel.setText(k.isEmpty() ? "未知"
                         : (k.equals(TARGET_RELEASE) ? "6.12.81 匹配" : "不匹配"));
                 statusKernel.setTextColor(k.equals(TARGET_RELEASE) ? 0xFF2F7D32
@@ -445,8 +520,7 @@ public class MainActivity extends Activity {
                 statusKsu.setTextColor(loaded ? 0xFF2F7D32 : 0xFFB23A3A);
                 statusSu.setText(suOk ? "可用" : "不可用");
                 statusSu.setTextColor(suOk ? 0xFF2F7D32 : 0xFFB23A3A);
-                statusMgr.setText(mgrLabel(mgrPkg) + (mgrPkg.isEmpty() ? "" : " ▾"));
-                statusMgr.setTextColor(mgrPkg.isEmpty() ? 0xFFB23A3A : 0xFF2F7D32);
+                updateMgrUi();
                 if (!k.isEmpty() && !k.equals(TARGET_RELEASE)) {
                     runButton.setText("内核不匹配");
                     runButton.setEnabled(false);
@@ -456,15 +530,36 @@ public class MainActivity extends Activity {
                     runButton.setText("已提权 · 打开管理器");
                     runButton.setEnabled(true);
                 } else if (loaded) {
-                    runButton.setText("模块已加载 · 重新检查");
-                    runButton.setEnabled(true);
+                    runButton.setText("模块已加载但 su 不可用，请重启");
+                    runButton.setEnabled(false);
                 } else {
                     runButton.setText("一键提权");
                     runButton.setEnabled(true);
                 }
-                openManagerButton.setEnabled(loaded || sawRoot);
+                openManagerButton.setEnabled(loaded || sawRoot || sawLate);
             }
         });
+    }
+
+    private String chainCve() {
+        return CHAIN_99235.equals(selectedChain) ? "CVE-2026-99235" : "CVE-2026-143204";
+    }
+
+    private void updateChainUi() {
+        if (chainNote == null) return;
+        String note;
+        if (CHAIN_99235.equals(selectedChain)) {
+            note = "99235：tracefs 链路，需 uptime ≥180s，成功后做 KSU 收尾/策略修复";
+            if (uptimeSec >= 0 && uptimeSec < 180) {
+                note += "（当前 " + uptimeSec + "s）";
+            }
+        } else {
+            note = "143204：TCP OAR 链路，已验证 shell 链；快路径 5.31s，重试多时约 30s";
+        }
+        if (loaded && suOk) note += " · 已提权，切换链路需重启";
+        chainNote.setText(note);
+        subTitle.setText(chainCve() + " · Shizuku shell"
+                + (kernel.isEmpty() ? "" : " · " + kernel));
     }
 
     private static boolean parsePositive(String s) {
@@ -483,19 +578,21 @@ public class MainActivity extends Activity {
     /* ---------------- managers ---------------- */
 
     private void detectManagers() {
-        String found = "";
+        managers.clear();
         for (String pkg : MANAGER_PKGS) {
             try {
                 getPackageManager().getApplicationInfo(pkg, 0);
-                found = pkg;
-                break;
+                managers.add(pkg);
             } catch (Throwable ignored) { }
         }
-        if (!found.isEmpty()) mgrPkg = found;
-        if (statusMgr != null) {
-            statusMgr.setText(mgrPkg.isEmpty() ? "未检测到" : mgrLabel(mgrPkg));
-            statusMgr.setTextColor(mgrPkg.isEmpty() ? 0xFFB23A3A : 0xFF2F7D32);
+        String saved = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(PREF_MANAGER, "");
+        if (!saved.isEmpty() && managers.contains(saved)) {
+            mgrPkg = saved;
+        } else if (mgrPkg == null || !managers.contains(mgrPkg)) {
+            mgrPkg = managers.isEmpty() ? "" : managers.get(0);
         }
+        updateMgrUi();
     }
 
     private String mgrLabel(String pkg) {
@@ -505,9 +602,58 @@ public class MainActivity extends Activity {
         return pkg == null || pkg.isEmpty() ? "未检测到" : pkg;
     }
 
+    private void updateMgrUi() {
+        if (statusMgr == null) return;
+        statusMgr.setText(mgrPkg == null || mgrPkg.isEmpty()
+                ? "未检测到" : mgrLabel(mgrPkg) + " ▾");
+        statusMgr.setTextColor(mgrPkg == null || mgrPkg.isEmpty()
+                ? 0xFFB23A3A : 0xFF2F7D32);
+    }
+
+    private void showManagerPicker() {
+        if (running) {
+            toast("链路运行中，结束后再切换管理器");
+            return;
+        }
+        if (managers.isEmpty()) {
+            toast("没检测到已安装的 KSU 系管理器");
+            detectManagers();
+            return;
+        }
+        final String[] labels = new String[managers.size()];
+        int checked = 0;
+        for (int i = 0; i < managers.size(); i++) {
+            labels[i] = mgrLabel(managers.get(i));
+            if (managers.get(i).equals(mgrPkg)) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("选择管理器")
+                .setSingleChoiceItems(labels, checked,
+                        new DialogInterface.OnClickListener() {
+                            @Override
+                            public void onClick(DialogInterface d, int which) {
+                                mgrPkg = managers.get(which);
+                                getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                                        .edit().putString(PREF_MANAGER, mgrPkg).apply();
+                                updateMgrUi();
+                                updateChainUi();
+                                d.dismiss();
+                                toast("已选择 " + mgrLabel(mgrPkg));
+                            }
+                        })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
     private void parseManagerFromLine(String line) {
-        String marker = "late manager=";
-        int p = line.indexOf(marker);
+        String marker = null;
+        int p = line.indexOf("late manager=");
+        if (p >= 0) {
+            marker = "late manager=";
+        } else {
+            p = line.indexOf("STEP=manager ");
+            if (p >= 0) marker = "STEP=manager ";
+        }
         if (p < 0) return;
         String rest = line.substring(p + marker.length());
         int e = rest.indexOf(' ');
@@ -528,7 +674,7 @@ public class MainActivity extends Activity {
 
     private void openManager() {
         if (mgrPkg == null || mgrPkg.isEmpty()) {
-            toast("没有可用的 FinaSU/KernelSU 管理器");
+            toast("没有可用的 KSU/FinaSU 管理器");
             return;
         }
         try {
@@ -555,19 +701,34 @@ public class MainActivity extends Activity {
             return;
         }
         if (running) return;
-        if (loaded && suOk) {
-            openManager();
+        if (loaded) {
+            if (suOk) {
+                openManager();
+            } else {
+                toast("KernelSU 已加载但 su 不可用，请重启后再试");
+            }
             return;
         }
         startRoot();
     }
 
+    private void setChainSelectorEnabled(boolean enabled) {
+        if (chain143204 != null) chain143204.setEnabled(enabled);
+        if (chain99235 != null) chain99235.setEnabled(enabled);
+    }
+
     private void startRoot() {
         if (running) return;
+        if (loaded) {
+            toast("当前 boot 已有 KernelSU 模块，切换链路需要重启");
+            return;
+        }
+        activeChain = selectedChain;
         running = true;
         sawRoot = false;
         sawLate = false;
         sawFail = false;
+        suNone = false;
         rootMs = -1;
         lateMs = -1;
         doneMs = -1;
@@ -575,22 +736,23 @@ public class MainActivity extends Activity {
         clickStartElapsed = SystemClock.elapsedRealtime();
         runButton.setEnabled(false);
         openManagerButton.setEnabled(false);
-        statusView.setText("准备部署 143204…");
+        setChainSelectorEnabled(false);
+        statusView.setText("准备部署 " + activeChain + "…");
         elapsedView.setText("耗时: 0.00 s");
         setLogText("");
         openLogFile();
-        appendLog("root · Shizuku shell 模式");
+        appendLog("root · Shizuku shell · chain=" + activeChain);
         appendLog("kernel=" + kernel + " manager=" + mgrPkg);
         startTicker();
 
-        deploy(new DoneCb() {
+        deploy(activeChain, new DoneCb() {
             @Override
             public void onDone(int rc, String output, String error) {
                 appendLog(output);
                 if (error != null) appendLog("deploy 错误: " + error);
                 if (output.contains("DEPLOY_OK")) {
-                    appendLog("部署完成，开始运行 143204 …");
-                    runNative();
+                    appendLog("部署完成，开始运行 " + activeChain + " …");
+                    runNative(activeChain);
                 } else {
                     appendLog("部署失败");
                     statusView.setText("部署失败");
@@ -600,31 +762,51 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void deploy(final DoneCb doneCb) {
+    private void deploy(final String chain, final DoneCb doneCb) {
         new Thread(new Runnable() {
             @Override
             public void run() {
                 try {
                     File outside = getExternalFilesDir(null);
                     if (outside == null) throw new IOException("external files dir null");
-                    File kit = new File(outside, "kit");
+                    boolean is99235 = CHAIN_99235.equals(chain);
+                    File kit = new File(outside, is99235 ? "kit99235" : "kit143204");
                     if (!kit.exists() && !kit.mkdirs()) {
                         throw new IOException("cannot create " + kit);
                     }
-                    for (String name : ASSETS) {
-                        copyAsset(name, new File(kit, name));
+                    String[] assets = is99235 ? ASSETS_99235 : ASSETS_143204;
+                    for (String name : assets) {
+                        copyAsset(name, new File(kit, new File(name).getName()));
                     }
                     String kitPath = kit.getAbsolutePath();
-                    String cmd = "exec 2>&1\n"
-                            + "KIT='" + kitPath + "'\n"
-                            + "mkdir -p " + DIR + " 2>&1 || exit 1\n"
-                            + "cp -f \"$KIT/uar\" " + DIR + "/uar 2>&1 || exit 1\n"
-                            + "cp -f \"$KIT/uar_profile.json\" " + DIR
-                            + "/uar_profile.json 2>&1 || exit 1\n"
-                            + "cp -f \"$KIT/run.sh\" " + DIR + "/run.sh 2>&1 || exit 1\n"
-                            + "cp -f \"$KIT/ksyms_raw.txt\" /data/local/tmp/ksyms_raw.txt 2>&1 || exit 1\n"
-                            + "chmod 755 " + DIR + "/uar " + DIR + "/run.sh 2>&1 || exit 1\n"
-                            + "echo DEPLOY_OK\n";
+                    String cmd;
+                    if (is99235) {
+                        cmd = "exec 2>&1\n"
+                                + "KIT='" + kitPath + "'\n"
+                                + "mkdir -p " + DIR_99235
+                                + " /sdcard/Download/DSH-Go 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT\"/* " + DIR_99235
+                                + "/ 2>&1 || exit 1\n"
+                                + "chmod 755 " + DIR_99235 + "/cve99235 "
+                                + DIR_99235 + "/exp_leak " + DIR_99235
+                                + "/kopatch " + DIR_99235 + "/run.sh 2>&1 || exit 1\n"
+                                + "echo DEPLOY_OK\n";
+                    } else {
+                        cmd = "exec 2>&1\n"
+                                + "KIT='" + kitPath + "'\n"
+                                + "mkdir -p " + DIR_143204 + " 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/uar\" " + DIR_143204
+                                + "/uar 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/uar_profile.json\" " + DIR_143204
+                                + "/uar_profile.json 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/run.sh\" " + DIR_143204
+                                + "/run.sh 2>&1 || exit 1\n"
+                                + "cp -f \"$KIT/ksyms_raw.txt\" "
+                                + "/data/local/tmp/ksyms_raw.txt 2>&1 || exit 1\n"
+                                + "chmod 755 " + DIR_143204 + "/uar "
+                                + DIR_143204 + "/run.sh 2>&1 || exit 1\n"
+                                + "echo DEPLOY_OK\n";
+                    }
                     execCmd(cmd, null, doneCb);
                 } catch (Throwable t) {
                     final String err = String.valueOf(t);
@@ -652,29 +834,71 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void runNative() {
-        String cmd = "sh " + DIR + "/run.sh 2>&1";
+    private void runNative(final String chain) {
+        boolean hasMgr = mgrPkg != null && !mgrPkg.isEmpty();
+        String cmd;
+        if (CHAIN_99235.equals(chain)) {
+            cmd = "MGR='" + (hasMgr ? mgrPkg : "") + "' sh "
+                    + DIR_99235 + "/run.sh 2>&1";
+        } else {
+            cmd = (hasMgr ? "UAR_MANAGER='" + mgrPkg + "' " : "")
+                    + "sh " + DIR_143204 + "/run.sh 2>&1";
+        }
         execCmd(cmd, new LineCb() {
             @Override
             public void onLine(String line) {
                 appendLog(line);
                 parseManagerFromLine(line);
-                if (line.contains("ROOT_OK")) {
-                    sawRoot = true;
-                    if (rootMs < 0) rootMs = elapsedMs();
-                    setStatus("已输出 ROOT_OK（" + fmt(rootMs) + "），等待收尾…");
-                }
-                if (line.contains("LATE_LOAD_END live=1")) {
-                    sawLate = true;
-                    if (lateMs < 0) lateMs = elapsedMs();
-                    setStatus("FinaSU/KernelSU Live（点击后 " + fmt(lateMs) + "）");
-                }
-                if (line.contains("LATE_LOAD_END live=0")) {
-                    appendLog("（late-load 未成功）");
-                }
-                if (line.contains("VERIFY_FAIL")) {
-                    sawFail = true;
-                    setStatus("失败：VERIFY_FAIL（点击后 " + fmt(elapsedMs()) + "）");
+                if (CHAIN_143204.equals(chain)) {
+                    if (line.contains("ROOT_OK")) {
+                        sawRoot = true;
+                        if (rootMs < 0) rootMs = elapsedMs();
+                        setStatus("已输出 ROOT_OK（" + fmt(rootMs) + "），等待收尾…");
+                    }
+                    if (line.contains("LATE_LOAD_END live=1")) {
+                        sawLate = true;
+                        if (lateMs < 0) lateMs = elapsedMs();
+                        setStatus("FinaSU/KernelSU Live（点击后 " + fmt(lateMs) + "）");
+                    }
+                    if (line.contains("LATE_LOAD_END live=0")) {
+                        appendLog("（late-load 未成功）");
+                    }
+                    if (line.contains("VERIFY_FAIL")) {
+                        sawFail = true;
+                        setStatus("失败：VERIFY_FAIL（点击后 " + fmt(elapsedMs()) + "）");
+                    }
+                } else {
+                    if (line.contains("STEP=su_ok") ||
+                        line.contains("STEP=already_loaded") ||
+                        line.contains("ALREADY=1")) {
+                        sawRoot = true;
+                        if (rootMs < 0) rootMs = elapsedMs();
+                        setStatus("99235 已拿到 su（" + fmt(rootMs) + "）");
+                    }
+                    if (line.contains("STEP=early_boot")) {
+                        setStatus("99235 需要 uptime ≥180s，当前时间窗未到");
+                    }
+                    if (line.contains("STEP=module_listed")) {
+                        setStatus("99235 模块已列出（" + fmt(elapsedMs()) + "）");
+                    }
+                    if (line.contains("STEP=ksud_install") ||
+                        line.contains("STEP=ksu_stages")) {
+                        setStatus("99235 KSU 收尾（" + fmt(elapsedMs()) + "）");
+                    }
+                    if (line.contains("RESULT=OK")) {
+                        sawLate = true;
+                        if (lateMs < 0) lateMs = elapsedMs();
+                        setStatus("99235 RESULT=OK（点击后 " + fmt(lateMs) + "）");
+                    }
+                    if (line.contains("RESULT=FAIL")) {
+                        sawFail = true;
+                        setStatus("99235 失败：RESULT=FAIL（点击后 "
+                                + fmt(elapsedMs()) + "）");
+                    }
+                    if (line.contains("SU=none") ||
+                        line.contains("NOTE=module_live_no_su")) {
+                        suNone = true;
+                    }
                 }
             }
         }, new DoneCb() {
@@ -683,7 +907,20 @@ public class MainActivity extends Activity {
                 doneMs = elapsedMs();
                 if (error != null) appendLog("native 错误: " + error);
                 appendLog("native 退出码=" + rc + "，耗时=" + fmt(doneMs));
-                if (sawRoot && sawLate) {
+                boolean is99235 = CHAIN_99235.equals(chain);
+                boolean success = is99235 ? (sawLate && !suNone)
+                                          : (sawRoot && sawLate);
+                if (is99235) {
+                    if (success) {
+                        setStatus("成功：99235 RESULT=OK");
+                    } else if (suNone) {
+                        setStatus("99235 模块已加载但 su 不可用，需重启");
+                    } else if (sawFail) {
+                        setStatus("失败：99235 RESULT=FAIL");
+                    } else {
+                        setStatus("未确认 99235 成功");
+                    }
+                } else if (sawRoot && sawLate) {
                     setStatus("成功：ROOT_OK + KSU Live");
                 } else if (sawRoot) {
                     setStatus("提权成功，但 late-load 未完成");
@@ -694,19 +931,19 @@ public class MainActivity extends Activity {
                 }
                 boolean autoOpen = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                         .getBoolean(PREF_AUTO_OPEN, true);
-                if (sawRoot && sawLate && autoOpen && mgrPkg != null && !mgrPkg.isEmpty()) {
+                if (success && autoOpen && mgrPkg != null && !mgrPkg.isEmpty()) {
                     appendLog("等待 1.5s 让 KSU 稳定后打开管理器…");
-                    setStatus("KSU Live，" + (SETTLE_MS / 1000.0) + "s 后打开管理器");
+                    setStatus("链完成，" + (SETTLE_MS / 1000.0) + "s 后打开管理器");
                     ui.postDelayed(new Runnable() {
                         @Override
                         public void run() {
                             openManager();
-                            finishRun(sawRoot && sawLate);
+                            finishRun(success);
                             refresh();
                         }
                     }, SETTLE_MS);
                 } else {
-                    finishRun(sawRoot && sawLate);
+                    finishRun(success);
                     refresh();
                 }
             }
@@ -720,11 +957,17 @@ public class MainActivity extends Activity {
         appendLog(timingSummary());
         updateFinalTiming();
         if (success) {
-            setStatus("完成：KSU Live " + fmt(lateMs)
-                    + "，管理器启动 " + fmt(launchMs));
+            if (CHAIN_99235.equals(activeChain)) {
+                setStatus("完成：99235 RESULT=OK " + fmt(lateMs)
+                        + "，管理器启动 " + fmt(launchMs));
+            } else {
+                setStatus("完成：KSU Live " + fmt(lateMs)
+                        + "，管理器启动 " + fmt(launchMs));
+            }
         }
         runButton.setEnabled(true);
         openManagerButton.setEnabled(success || loaded);
+        setChainSelectorEnabled(true);
         closeLogFile();
     }
 
@@ -783,8 +1026,14 @@ public class MainActivity extends Activity {
     }
 
     private void updateFinalTiming() {
-        final String s = "ROOT " + fmt(rootMs) + " | KSU " + fmt(lateMs)
-                + " | FinaSU " + fmt(launchMs) + " | native " + fmt(doneMs);
+        final String s;
+        if (CHAIN_99235.equals(activeChain)) {
+            s = "su_ok " + fmt(rootMs) + " | RESULT " + fmt(lateMs)
+                    + " | mgr " + fmt(launchMs) + " | script " + fmt(doneMs);
+        } else {
+            s = "ROOT " + fmt(rootMs) + " | KSU " + fmt(lateMs)
+                    + " | mgr " + fmt(launchMs) + " | native " + fmt(doneMs);
+        }
         ui.post(new Runnable() {
             @Override
             public void run() {
@@ -794,6 +1043,13 @@ public class MainActivity extends Activity {
     }
 
     private String timingSummary() {
+        if (CHAIN_99235.equals(activeChain)) {
+            return "==== 耗时统计 ====\n"
+                    + "点击 -> su_ok: " + fmt(rootMs) + "\n"
+                    + "点击 -> RESULT=OK: " + fmt(lateMs) + "\n"
+                    + "点击 -> 管理器启动: " + fmt(launchMs) + "\n"
+                    + "点击 -> 脚本结束: " + fmt(doneMs);
+        }
         return "==== 耗时统计 ====\n"
                 + "点击 -> ROOT_OK: " + fmt(rootMs) + "\n"
                 + "点击 -> KSU Live: " + fmt(lateMs) + "\n"
