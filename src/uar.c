@@ -1760,10 +1760,10 @@ static int do_stage_b_write(uint64_t slide, uint64_t target, uint32_t delta,
         uint64_t qv;
     };
     /* Empirically best Stage B timings from the 5.31s shell run and the
-     * two later 31-try runs: (delay, lead, qlag) = (28,0,2000),
-     * (16,30000,0), (32,10000,2000), (18,30000,0) and the three
-     * lead=30000/10000 configs below.  Trying these first for each write
-     * avoids most of the blind cycle through known-poor entries. */
+     * two later 31-try runs.  The last successful timing from the
+     * preceding write is tried first as well: Stage B writes run in the
+     * same boot/CPU/reclaim state, so a config that just landed is often
+     * still the best first shot. */
     static const struct sb_timing_cfg pref[] = {
         { 28, 0, 2000 },
         { 16, 30000, 0 },
@@ -1772,17 +1772,36 @@ static int do_stage_b_write(uint64_t slide, uint64_t target, uint32_t delta,
         { 28, 30000, 0 },
         { 32, 30000, 0 },
         { 24, 10000, 0 },
+        { 32, 0, 2000 },
+        { 24, 30000, 0 },
+        { 18, 10000, 0 },
     };
     struct sb_timing_cfg order[66];
     unsigned int norder = 0, pi, oi, oj;
     unsigned int npref = (unsigned int)(sizeof(pref) / sizeof(pref[0]));
+    static int last_valid;
+    static struct sb_timing_cfg last_cfg;
     struct stage_b sb;
     unsigned int trial;
 
     sb_log("[*] write: %s target=%#" PRIx64 " delta=%#x\n", name, target,
            delta);
-    for (pi = 0; pi < npref; pi++)
-        order[norder++] = pref[pi];
+    if (last_valid)
+        order[norder++] = last_cfg;
+    for (pi = 0; pi < npref; pi++) {
+        int dup = 0;
+
+        for (oj = 0; oj < norder; oj++) {
+            if (order[oj].dv == pref[pi].dv &&
+                order[oj].lv == pref[pi].lv &&
+                order[oj].qv == pref[pi].qv) {
+                dup = 1;
+                break;
+            }
+        }
+        if (!dup)
+            order[norder++] = pref[pi];
+    }
     for (oi = 0; oi < 66U; oi++) {
         unsigned int idx = (oi * 53U) % 66U; /* stride coprime */
         struct sb_timing_cfg c = {
@@ -1822,8 +1841,11 @@ static int do_stage_b_write(uint64_t slide, uint64_t target, uint32_t delta,
                trial + 1, slot, dv, lv, qv, vv);
         rc = run_stage_b_once(&sb, slide, target, delta, filter, cpus, slot,
                               dv, lv, qv, vv);
-        if (rc == 1)
+        if (rc == 1) {
+            last_cfg = order[trial];
+            last_valid = 1;
             return 1;
+        }
     }
     return 0;
 }
