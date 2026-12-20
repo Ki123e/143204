@@ -767,7 +767,7 @@ static int late_ksu_late_load(void)
                 break;
             if (late_module_live())
                 break;
-            usleep(100000);
+            usleep(20000);
         }
         sb_log("[*] late ksud v%d done=%d rc=%d live=%d\n", variant, done,
                done && WIFEXITED(st) ? WEXITSTATUS(st) : -1,
@@ -775,7 +775,7 @@ static int late_ksu_late_load(void)
         for (t = 0; t < 30; t++) {
             if (late_module_live())
                 return 1;
-            usleep(100000);
+            usleep(20000);
         }
         if (!done)
             break;

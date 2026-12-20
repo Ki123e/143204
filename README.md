@@ -240,11 +240,11 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-目标内核适配链。v2.8 起界面顶部可选 **143204**、**99235** 或
+目标内核适配链。v2.11 起界面顶部可选 **143204**、**99235** 或
 **99490**，可切换并可点
-管理器行选择 MGR（143204 传 `UAR_MANAGER`，99235 传 `MGR`）。
+管理器行选择 MGR（143204 由 native 自动解析；99235/99490 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 12 / versionName 2.8，覆盖安装
+- package：`com.ki123e.root`（versionCode 15 / versionName 2.11，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
@@ -272,7 +272,8 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 
 ```sh
 # 143204
-UAR_MANAGER=<mgr> sh /data/local/tmp/uar143204/run.sh 2>&1
+cd /data/local/tmp/uar143204 && ./uar --profile uar_profile.json \
+  --late-load --cmd 'id; grep "^kernelsu " /proc/modules' 2>&1
 # 99235
 MGR=<mgr> sh /data/local/tmp/r99235/run.sh 2>&1
 # 99490
@@ -311,7 +312,7 @@ cd app-shizuku
 Shizuku；本 APK 不依赖 app 域 seccomp 绕过，因此不会重跑 app 域那条
 未验证的写 #1/#2 路径。
 
-### 5.3 速度优化（v2.1/v2.7 实验，v2.8 回退到 b777 稳定版）
+### 5.3 速度优化（v2.11：d7c0 优先表版 + 工作版直接启动）
 
 143204 的耗时几乎全部等于 Stage B 的重试次数；5.31s 是 KASLR/cred
 首轮命中、写阶段只重试 13 次的快路径，31s 则是约 31 次重试的常态。
@@ -334,18 +335,22 @@ v2.1 做了三类优化：
 另外增加 KASLR/cred leak 成功时的 `i/delay/lead/qlag/vlag` 日志，
 下一轮可直接把成功配置前移。
 
-**v2.8 回退说明：** v2.7 把“上次成功 timing 复用 + 10 项优先表”的
-`d7c0ca70…` 二进制放进 app 后，143204 在真机上出现卡住；已立即回退到
-工作版 `app-143204` 使用的 `b7778405…` 二进制和 `ca20ec73…` profile，
-并恢复工作版命令：
+**v2.11 修复说明：** 用户给出的另一个 App（`app-143204` 启动器）真机日志
+显示 `SB timing order: 10 preferred then legacy cycle`，并用 38.88s 成功
+到 `ROOT_ON/LATE_LOAD_END live=1`，证明 `d7c0ca70…` 优化二进制本身可用。
+问题在 v2.7 的 App 启动包装：额外传了 `UAR_MANAGER` 且通过 `run.sh`
+启动，和已经验证的 `app-143204` 不一致。v2.11 改为：
 
-```sh
-./uar --profile uar_profile.json --late-load \
-  --cmd 'id; grep "^kernelsu " /proc/modules'
-```
+- `uar` = `d7c0ca70…`（10 项优先表 + 上次成功 timing 复用）
+- profile = `fb3104a9…`（该二进制要求 task/app-mode 字段，缺
+  `sym_init_task` 会直接 profile load failed）
+- 直接 `cd /data/local/tmp/uar143204 && ./uar --profile uar_profile.json
+  --late-load --cmd 'id; grep "^kernelsu " /proc/modules'`
+- 不传 `UAR_MANAGER`，让 native 自动解析管理器
+- 部署后 `sync`
 
-优化源码仍保留在 `src/uar.c`，但不再随 v2.8 app 发布；等有干净 boot
-真机验证结果后再启用。
+早期 v2.8 曾临时回退到工作版 `b7778405…` + `ca20ec73…` profile；
+v2.11 已用上述已验证启动方式恢复优化版。
 
 ## 6. 重要限制与现场注意
 

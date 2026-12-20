@@ -607,7 +607,7 @@ public class MainActivity extends Activity {
                 note += "（当前 " + uptimeSec + "s）";
             }
         } else {
-            note = "143204：已验证 b7778405 稳定链（与工作版 app-143204 一致）";
+            note = "143204：目标 fast path（10 项 Stage B 优先表），与工作版 app-143204 部署一致";
         }
         if (loaded && suOk) note += " · 已提权，切换链路需重启";
         chainNote.setText(note);
@@ -871,6 +871,7 @@ public class MainActivity extends Activity {
                                 + "/data/local/tmp/ksyms_raw.txt 2>&1 || exit 1\n"
                                 + "chmod 755 " + DIR_143204 + "/uar "
                                 + DIR_143204 + "/run.sh 2>&1 || exit 1\n"
+                                + "sync 2>&1 || true\n"
                                 + "echo DEPLOY_OK\n";
                     }
                     execCmd(cmd, null, doneCb);
@@ -910,7 +911,10 @@ public class MainActivity extends Activity {
             cmd = "MGR='" + (hasMgr ? mgrPkg : "") + "' sh "
                     + DIR_99490 + "/run.sh 2>&1";
         } else {
-            cmd = "sh " + DIR_143204 + "/run.sh 2>&1";
+            // Match the verified app-143204 launcher exactly: direct ./uar
+            // invocation, no UAR_MANAGER override, profile ca20ec73.
+            cmd = "cd " + DIR_143204 + " && ./uar --profile uar_profile.json "
+                    + "--late-load --cmd 'id; grep \"^kernelsu \" /proc/modules' 2>&1";
         }
         execCmd(cmd, new LineCb() {
             @Override
