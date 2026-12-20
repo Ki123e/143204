@@ -240,11 +240,11 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-目标内核适配链。v2.7 起界面顶部可选 **143204**、**99235** 或
+目标内核适配链。v2.8 起界面顶部可选 **143204**、**99235** 或
 **99490**，可切换并可点
 管理器行选择 MGR（143204 传 `UAR_MANAGER`，99235 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 11 / versionName 2.7，覆盖安装
+- package：`com.ki123e.root`（versionCode 12 / versionName 2.8，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
@@ -311,7 +311,7 @@ cd app-shizuku
 Shizuku；本 APK 不依赖 app 域 seccomp 绕过，因此不会重跑 app 域那条
 未验证的写 #1/#2 路径。
 
-### 5.3 速度优化（v2.1，v2.7 继续优化）
+### 5.3 速度优化（v2.1/v2.7 实验，v2.8 回退到 b777 稳定版）
 
 143204 的耗时几乎全部等于 Stage B 的重试次数；5.31s 是 KASLR/cred
 首轮命中、写阶段只重试 13 次的快路径，31s 则是约 31 次重试的常态。
@@ -333,6 +333,19 @@ v2.1 做了三类优化：
 
 另外增加 KASLR/cred leak 成功时的 `i/delay/lead/qlag/vlag` 日志，
 下一轮可直接把成功配置前移。
+
+**v2.8 回退说明：** v2.7 把“上次成功 timing 复用 + 10 项优先表”的
+`d7c0ca70…` 二进制放进 app 后，143204 在真机上出现卡住；已立即回退到
+工作版 `app-143204` 使用的 `b7778405…` 二进制和 `ca20ec73…` profile，
+并恢复工作版命令：
+
+```sh
+./uar --profile uar_profile.json --late-load \
+  --cmd 'id; grep "^kernelsu " /proc/modules'
+```
+
+优化源码仍保留在 `src/uar.c`，但不再随 v2.8 app 发布；等有干净 boot
+真机验证结果后再启用。
 
 ## 6. 重要限制与现场注意
 

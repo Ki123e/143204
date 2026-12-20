@@ -607,7 +607,7 @@ public class MainActivity extends Activity {
                 note += "（当前 " + uptimeSec + "s）";
             }
         } else {
-            note = "143204：TCP OAR shell 链；v2.1 时序优先 + 上次成功时序复用，快路径约 5.31s";
+            note = "143204：已验证 b7778405 稳定链（与工作版 app-143204 一致）";
         }
         if (loaded && suOk) note += " · 已提权，切换链路需重启";
         chainNote.setText(note);
@@ -910,8 +910,7 @@ public class MainActivity extends Activity {
             cmd = "MGR='" + (hasMgr ? mgrPkg : "") + "' sh "
                     + DIR_99490 + "/run.sh 2>&1";
         } else {
-            cmd = (hasMgr ? "UAR_MANAGER='" + mgrPkg + "' " : "")
-                    + "sh " + DIR_143204 + "/run.sh 2>&1";
+            cmd = "sh " + DIR_143204 + "/run.sh 2>&1";
         }
         execCmd(cmd, new LineCb() {
             @Override
