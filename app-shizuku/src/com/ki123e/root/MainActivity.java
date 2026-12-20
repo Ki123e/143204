@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.ContentValues;
+import android.content.ContentResolver;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -14,11 +16,14 @@ import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -39,8 +44,11 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -139,12 +147,15 @@ public class MainActivity extends Activity {
     private Button runButton;
     private Button openManagerButton;
     private Button copyLogButton;
+    private Button clearLogButton;
     private CheckBox autoOpenCheck;
     private RadioGroup chainGroup;
     private RadioButton chain143204;
     private RadioButton chain99235;
     private RadioButton chain99490;
     private FileOutputStream logOut;
+    private FileOutputStream archiveOut;
+    private File archiveFile;
     private Runnable ticker;
 
     private volatile boolean running;
@@ -353,6 +364,17 @@ public class MainActivity extends Activity {
             }
         });
         row.addView(copyLogButton);
+        clearLogButton = new Button(this);
+        clearLogButton.setText("清空日志");
+        clearLogButton.setAllCaps(false);
+        clearLogButton.setLayoutParams(new LinearLayout.LayoutParams(0, dp(42), 1f));
+        clearLogButton.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                clearLog();
+            }
+        });
+        row.addView(clearLogButton);
         root.addView(row);
 
         logScroll = new ScrollView(this);
@@ -404,6 +426,12 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (!running) refresh();
+    }
+
+    @Override
+    protected void onDestroy() {
+        closeLogFile();
+        super.onDestroy();
     }
 
     /* ---------------- Shizuku ---------------- */
@@ -1011,13 +1039,13 @@ public class MainActivity extends Activity {
                     setStatus("成功：ROOT_OK + KSU Live");
                 } else if (sawRoot) {
                     setStatus("提权成功，但 late-load 未完成");
-                } else if (sawFail) {
-                    setStatus("失败：VERIFY_FAIL");
-                } else {
-                    setStatus("未确认 root 成功");
-                }
-                boolean autoOpen = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                        .getBoolean(PREF_AUTO_OPEN, true);
+        } else if (sawFail) {
+            setStatus("失败：VERIFY_FAIL");
+        } else {
+            setStatus("未确认 root 成功");
+        }
+        boolean autoOpen = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(PREF_AUTO_OPEN, true);
                 if (success && autoOpen && mgrPkg != null && !mgrPkg.isEmpty()) {
                     appendLog("等待 1.5s 让 KSU 稳定后打开管理器…");
                     setStatus("链完成，" + (SETTLE_MS / 1000.0) + "s 后打开管理器");
@@ -1058,7 +1086,11 @@ public class MainActivity extends Activity {
         runButton.setEnabled(true);
         openManagerButton.setEnabled(success || loaded);
         setChainSelectorEnabled(true);
+        final File archived = archiveFile;
+        appendLog(archived != null ? "日志归档: " + archived.getAbsolutePath()
+                : "日志归档失败");
         closeLogFile();
+        if (archived != null) exportLogToDownloads(archived);
     }
 
     private void setLogText(final String s) {
@@ -1189,18 +1221,37 @@ public class MainActivity extends Activity {
 
     /* ---------------- logs ---------------- */
 
-    private File logFile() {
+    private File baseDir() {
         File dir = getExternalFilesDir(null);
-        return new File(dir == null ? getFilesDir() : dir, "last-run.txt");
+        return dir == null ? getFilesDir() : dir;
+    }
+
+    private File logFile() {
+        return new File(baseDir(), "last-run.txt");
     }
 
     private void openLogFile() {
         synchronized (logLock) {
             closeLogFileLocked();
+            archiveFile = null;
             try {
                 logOut = new FileOutputStream(logFile(), false);
-                writeLogFileLocked("# boot=" + readBootId() + " kernel=" + kernel + "\n");
             } catch (Throwable ignored) { }
+            try {
+                File dir = new File(baseDir(), "root-logs");
+                if (!dir.exists()) dir.mkdirs();
+                String stamp = new SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US)
+                        .format(new Date());
+                archiveFile = new File(dir, stamp + "-" + activeChain + ".log");
+                archiveOut = new FileOutputStream(archiveFile, false);
+            } catch (Throwable t) {
+                archiveOut = null;
+                archiveFile = null;
+            }
+            writeLogFileLocked("# boot=" + readBootId() + " kernel=" + kernel + "\n");
+            if (archiveFile != null) {
+                writeLogFileLocked("# archive=" + archiveFile.getAbsolutePath() + "\n");
+            }
         }
     }
 
@@ -1211,11 +1262,19 @@ public class MainActivity extends Activity {
     }
 
     private void writeLogFileLocked(String s) {
-        if (logOut == null) return;
-        try {
-            logOut.write(s.getBytes(StandardCharsets.UTF_8));
-            logOut.flush();
-        } catch (Throwable ignored) { }
+        byte[] b = s.getBytes(StandardCharsets.UTF_8);
+        if (logOut != null) {
+            try {
+                logOut.write(b);
+                logOut.flush();
+            } catch (Throwable ignored) { }
+        }
+        if (archiveOut != null) {
+            try {
+                archiveOut.write(b);
+                archiveOut.flush();
+            } catch (Throwable ignored) { }
+        }
     }
 
     private void closeLogFile() {
@@ -1228,6 +1287,10 @@ public class MainActivity extends Activity {
         if (logOut != null) {
             try { logOut.close(); } catch (Throwable ignored) { }
             logOut = null;
+        }
+        if (archiveOut != null) {
+            try { archiveOut.close(); } catch (Throwable ignored) { }
+            archiveOut = null;
         }
     }
 
@@ -1272,6 +1335,67 @@ public class MainActivity extends Activity {
         } catch (Throwable t) {
             toast("复制失败: " + t.getMessage());
         }
+    }
+
+    private void clearLog() {
+        if (running) {
+            toast("运行中不能清空日志");
+            return;
+        }
+        closeLogFile();
+        setLogText("");
+        try {
+            FileOutputStream out = new FileOutputStream(logFile(), false);
+            out.close();
+        } catch (Throwable ignored) { }
+        toast("已清空当前日志（历史归档保留）");
+    }
+
+    private void exportLogToDownloads(final File src) {
+        if (src == null || !src.exists()) return;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String path = src.getAbsolutePath();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    try {
+                        ContentResolver cr = getContentResolver();
+                        ContentValues values = new ContentValues();
+                        values.put(MediaStore.Downloads.DISPLAY_NAME, src.getName());
+                        values.put(MediaStore.Downloads.MIME_TYPE, "text/plain");
+                        values.put(MediaStore.Downloads.RELATIVE_PATH,
+                                "Download/DSH-Go/root-logs");
+                        values.put(MediaStore.Downloads.IS_PENDING, 1);
+                        Uri uri = cr.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                        if (uri != null) {
+                            try (InputStream in = new FileInputStream(src);
+                                 OutputStream out = cr.openOutputStream(uri)) {
+                                if (out != null) {
+                                    byte[] buf = new byte[8192];
+                                    int n;
+                                    while ((n = in.read(buf)) > 0) {
+                                        out.write(buf, 0, n);
+                                    }
+                                    out.flush();
+                                }
+                            }
+                            ContentValues done = new ContentValues();
+                            done.put(MediaStore.Downloads.IS_PENDING, 0);
+                            cr.update(uri, done, null, null);
+                            path = "/sdcard/Download/DSH-Go/root-logs/"
+                                    + src.getName();
+                        }
+                    } catch (Throwable ignored) { }
+                }
+                final String finalPath = path;
+                ui.post(new Runnable() {
+                    @Override
+                    public void run() {
+                        toast("日志已保存: " + finalPath);
+                    }
+                });
+            }
+        }).start();
     }
 
     private void toast(String s) {

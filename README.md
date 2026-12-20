@@ -240,11 +240,11 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
 `app-shizuku/` 是参考 99235 源码包改造的 Shizuku 版：不再让
 `untrusted_app` 直接执行 143204，而是通过 Shizuku 的
 `IShizukuService.newProcess()` 以 shell 身份（uid 2000，seccomp 0）运行
-目标内核适配链。v2.5 起界面顶部可选 **143204**、**99235** 或
+目标内核适配链。v2.6 起界面顶部可选 **143204**、**99235** 或
 **99490**，可切换并可点
 管理器行选择 MGR（143204 传 `UAR_MANAGER`，99235 传 `MGR`）。
 
-- package：`com.ki123e.root`（versionCode 9 / versionName 2.5，覆盖安装
+- package：`com.ki123e.root`（versionCode 10 / versionName 2.6，覆盖安装
   原 app 版）；label：`root`
 - Shizuku 权限：`moe.shizuku.manager.permission.API_V23` +
   `rikka.shizuku.ShizukuProvider`
@@ -262,6 +262,12 @@ verifier 的固有风险。APK 必须运行在本机已有 FinaSU/KernelSU 安�
   `CHAIN_MERGE_S23=1 CHAIN_INPROC_RESTORE=1 CHAIN_SKIP_S4=1
   CHAIN_SESSION_S=8 CHAIN_NO_EXTRACT=1 P3_DENSE_MS=300 timeout 90`
   运行
+- 日志：每次运行自动写入 app 外部目录
+  `Android/data/com.ki123e.root/files/root-logs/<时间>-<chain>.log`，并在
+  运行结束后通过 MediaStore 导出到
+  `/sdcard/Download/DSH-Go/root-logs/`；`last-run.txt` 只保留最近一次，
+  历史日志不会覆盖。
+- “清空日志”按钮清空当前界面和 `last-run.txt`，历史归档保留。
 - 通过 Shizuku 执行：
 
 ```sh
