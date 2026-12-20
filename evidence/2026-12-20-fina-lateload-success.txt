@@ -1,0 +1,200 @@
+[*] profile=uar_profile.json release=6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k label="Android16 6.12.81 g84df9a abogki592481371 (boot.img)" verified=0
+[*] cpus old=0 morph=1 v=2 q=3
+[*] late manager=me.yuki.fina ksud=/data/app/~~oXz7hw9PHmxUKrxKpWsTWw==/me.yuki.fina-GSXI4U5PndHq8onjADa7kw==/lib/arm64/libksud.so
+[*] leak sweep 0 (delay=3 lead=0 qlag=0 vlag=0)
+[*] leak sweep 32 (delay=3 lead=300000 qlag=10000 vlag=0)
+[+] KASLR leak: ops=0xffffffd7f2d7c948 slide=0x1771a00000
+[+] KASLR slide=0x1771a00000
+[*] cred sweep 0 (delay=3 lead=0 qlag=0 vlag=0)
+[*] cred leak peek=96 pid=1111638594(mine=10957) cred=0x4242424242424242 self=0x4242424242424242/0x4242424242424242 ok=0 (k1_free=289 binder=2337/2337)
+[*] cred leak peek=96 pid=1111638594(mine=10957) cred=0x4242424242424242 self=0x4242424242424242/0x4242424242424242 ok=0 (k1_free=449 binder=2497/2497)
+[*] cred leak peek=96 pid=10957(mine=10957) cred=0xffffff8820186480 self=0xffffff8b267e0080/0xffffff8b267e0080 ok=1 (k1_free=450 binder=2498/2498)
+[+] cred=0xffffff8820186480
+[*] write: selinux_state->permissive target=0xffffffd7f430e6c8 delta=0x1
+[*] SB prime done
+    try 1 (slot=400 delay=8 lead=0 qlag=0 vlag=0)
+[*] SB predrain=2739 (free_est=1715) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 2 (slot=401 delay=28 lead=10000 qlag=2000 vlag=0)
+[*] SB predrain=6324 (free_est=5300) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 3 (slot=402 delay=20 lead=0 qlag=2000 vlag=0)
+[*] SB predrain=4529 (free_est=3505) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 4 (slot=403 delay=16 lead=30000 qlag=0 vlag=0)
+[*] SB predrain=6016 (free_est=4992) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+[*] SB sprayed free_after=0; triggering purge
+[*] SB write triggered
+[+] write ok: SELinux permissive
+[*] write: cred->cap_effective.lo target=0xffffff88201864c0 delta=0x1
+[*] SB prime done
+    try 1 (slot=404 delay=12 lead=10000 qlag=0 vlag=0)
+[*] SB predrain=5524 (free_est=4500) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 2 (slot=405 delay=9 lead=0 qlag=0 vlag=0)
+[*] SB predrain=10753 (free_est=9729) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 3 (slot=406 delay=32 lead=10000 qlag=2000 vlag=0)
+[*] SB predrain=7395 (free_est=6371) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+[*] SB sprayed free_after=0; triggering purge
+[*] SB write triggered
+    CapEff now=0xffffffff
+[+] write ok: cred->cap_effective.lo
+[*] tracefs root=/sys/kernel/tracing
+[+] kread ready; pre-purge reclaim verification armed
+[*] securebits=47
+[*] write: cred->uid target=0xffffff8820186488 delta=0x7d0
+[*] SB prime done
+    try 1 (slot=407 delay=24 lead=0 qlag=2000 vlag=0)
+[*] SB predrain=5551 (free_est=4527) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 2 (slot=408 delay=18 lead=30000 qlag=0 vlag=0)
+[*] SB predrain=10690 (free_est=9666) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 3 (slot=409 delay=14 lead=10000 qlag=0 vlag=0)
+[*] SB predrain=10010 (free_est=8986) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 4 (slot=410 delay=10 lead=0 qlag=0 vlag=0)
+[*] SB predrain=11521 (free_est=10497) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 5 (slot=411 delay=8 lead=30000 qlag=2000 vlag=0)
+[*] SB predrain=12989 (free_est=11965) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 6 (slot=412 delay=28 lead=0 qlag=2000 vlag=0)
+[*] SB predrain=8911 (free_est=7887) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+[*] SB sprayed free_after=0; triggering purge
+[*] SB write triggered
+[+] write ok: cred->uid
+[*] write: cred->euid target=0xffffff8820186498 delta=0x7d0
+[*] SB prime done
+    try 1 (slot=413 delay=20 lead=30000 qlag=0 vlag=0)
+[*] SB predrain=7393 (free_est=6369) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 2 (slot=414 delay=16 lead=10000 qlag=0 vlag=0)
+[*] SB predrain=10231 (free_est=9207) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 3 (slot=415 delay=12 lead=0 qlag=0 vlag=0)
+[*] SB predrain=12588 (free_est=11564) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 4 (slot=416 delay=9 lead=30000 qlag=2000 vlag=0)
+[*] SB predrain=12038 (free_est=11014) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 5 (slot=417 delay=32 lead=0 qlag=2000 vlag=0)
+[*] SB predrain=12100 (free_est=11076) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=64 free 71 -> 5
+[*] SB sprayed free_after=0; triggering purge
+[*] SB write triggered
+[+] write ok: cred->euid
+[*] write: cred->securebits target=0xffffff88201864a8 delta=0x2f
+[*] SB prime done
+    try 1 (slot=418 delay=24 lead=30000 qlag=0 vlag=0)
+[*] SB predrain=9310 (free_est=8286) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+[*] SB sprayed free_after=0; triggering purge
+[*] SB write triggered
+[+] write ok: cred->securebits
+uid=0 euid=0 gid=2000 egid=2000 CapEff=0xffffffff
+[*] CapBnd before=0x8000c0
+[*] write: cred->cap_bset.lo target=0xffffff88201864c8 delta=0x8000c1
+[*] SB prime done
+    try 1 (slot=419 delay=18 lead=10000 qlag=0 vlag=0)
+[*] SB predrain=7781 (free_est=6757) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 2 (slot=420 delay=14 lead=0 qlag=0 vlag=0)
+[*] SB predrain=11077 (free_est=10053) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 3 (slot=421 delay=10 lead=30000 qlag=2000 vlag=0)
+[*] SB predrain=11513 (free_est=10489) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 4 (slot=422 delay=8 lead=10000 qlag=2000 vlag=0)
+[*] SB predrain=13918 (free_est=12894) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 5 (slot=423 delay=28 lead=30000 qlag=0 vlag=0)
+[*] SB predrain=11407 (free_est=10383) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+[*] SB sprayed free_after=0; triggering purge
+[*] SB write triggered
+[*] write: cred->cap_bset.hi target=0xffffff88201864cc delta=0x1
+[*] SB prime done
+    try 1 (slot=424 delay=20 lead=10000 qlag=0 vlag=0)
+[*] SB predrain=9178 (free_est=8154) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 2 (slot=425 delay=16 lead=0 qlag=0 vlag=0)
+[*] SB predrain=7782 (free_est=6758) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 3 (slot=426 delay=12 lead=30000 qlag=2000 vlag=0)
+[*] SB predrain=8637 (free_est=7613) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 4 (slot=427 delay=9 lead=10000 qlag=2000 vlag=0)
+[*] SB predrain=8223 (free_est=7199) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+    try 5 (slot=428 delay=32 lead=30000 qlag=0 vlag=0)
+[*] SB predrain=13851 (free_est=12827) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+[*] SB sprayed free_after=0; triggering purge
+[*] SB write triggered
+[*] CapBnd after=0xffffffffffffffff
+[*] exec caps probe:
+uid=0(root) gid=2000(shell) groups=2000(shell),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r),1078(ext_data_rw),1079(ext_obb_rw),3001(net_bt_admin),3002(net_bt),3003(inet),3006(net_bw_stats),3009(readproc),3011(uhid),3012(readtracefs) context=u:r:shell:s0
+Uid:	0	0	0	0
+Gid:	2000	2000	2000	2000
+CapInh:	0000000000000000
+CapPrm:	ffffffffffffffff
+CapEff:	ffffffffffffffff
+CapBnd:	ffffffffffffffff
+CapAmb:	0000000000000000
+ROOT_EXEC_PROBE rc=0
+[*] hooks_defend mod=0xffffffd7f166c000 data=0xffffffd7f166b000 (mod-0x1000=0xffffffd7f166b000)
+[*] hooks_defend kobj=0xffffffd7f166c068 data=0xffffffd7f166b000
+[*] hooks_defend data=0xffffffd7f166b000 unlocked.lock@0xffffffd7f166bb48=0x1
+[*] write: hooks_defend.unlocked.lock target=0xffffffd7f166bb48 delta=0x1
+[*] SB prime done
+    try 1 (slot=429 delay=24 lead=10000 qlag=0 vlag=0)
+[*] SB predrain=8359 (free_est=7335) spray=4096
+[*] SB guards=1648
+[*] SB pre-armed topup=0 free 0 -> 0
+[*] SB sprayed free_after=0; triggering purge
+[*] SB write triggered
+[+] vivo hooks_defend unlocked
+[*] late ksyms live written n=133770 raw=/data/local/tmp/ksyms_raw.txt
+[*] late kallsyms probe: ffffffd7f1a00000 T _text
+[*] late ksud v0 start pid=11775 pkg=me.yuki.fina
+[*] late ksud v0 done=1 rc=0 live=0
+[+] late-load done: kernelsu Live manager=me.yuki.fina
+LATE_LOAD_END live=1
+ROOT_OK uid=0 euid=0 gid=2000 egid=2000 CapEff=0xffffffff CapBnd=0xffffffffffffffff enforce=1
+[+] hazard keeper pid=11778 (do not kill it; reboot to clean up)
+kernelsu 331776 2 - Live 0x0000000000000000 (O)
+uid=0(root) gid=2000(shell) groups=2000(shell),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r),1078(ext_data_rw),1079(ext_obb_rw),3001(net_bt_admin),3002(net_bt),3003(inet),3006(net_bw_stats),3009(readproc),3011(uhid),3012(readtracefs) context=u:r:shell:s0

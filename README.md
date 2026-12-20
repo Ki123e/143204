@@ -3,7 +3,8 @@
 本仓库是针对下面这台目标内核构建的 **CVE-2026-143204（Use-After-Rebirth，TCP
 request-child OOO 队列 UAF）** Android arm64 本地提权实现，从 shell 域
 （uid 2000、SELinux Enforcing）一路拿到 uid/euid 0、满 capability、
-SELinux permissive 的 root shell。
+SELinux permissive 的 root shell；可选 `--late-load` 已在本机 FinaSU
+（`me.yuki.fina`）上验证到 `kernelsu ... Live` 且 `su` 落在 `u:r:ksu:s0`。
 
 | 项目 | 值 |
 |---|---|
@@ -172,6 +173,18 @@ ROOT_OK uid=0 euid=0 ... CapBnd=0xffffffffffffffff enforce=0
 
 `/data/local/tmp/root_proof` 会写入最终 `uid/euid/gid/egid/CapEff/enforce`。
 
+`--late-load` 成功时在上述日志之后还会看到：
+
+```text
+[+] vivo hooks_defend unlocked
+[+] late-load done: kernelsu Live manager=me.yuki.fina
+LATE_LOAD_END live=1
+kernelsu 331776 2 - Live ...
+```
+
+随后 `su -c id` 返回 `uid=0(root)`，SELinux context 为 `u:r:ksu:s0`，
+`enforce=1`。
+
 ## 6. 重要限制与现场注意
 
 - **必须重启清理**：发生成功 race 后，被保留的 socket 与 stale OOO 状态只能
@@ -180,9 +193,10 @@ ROOT_OK uid=0 euid=0 ... CapBnd=0xffffffffffffffff enforce=0
 - 通用 GKI 构建上的堆布局、RCU 时序、CPU 数量与内存压力会影响竞态命中率；
   链内已使用与 6.12.58 实机验证版相同的 timing pool、guard 池和 pre-purge
   verifier。
-- profile 的 `verified` 字段为 0，表示已完成 **静态 BTF/符号校验**，但当前
-  构建环境没有在真机上执行过 exploit；真机首次运行前请确认内核版本匹配、
-  备份数据，并准备重启。
+- profile 的 `verified` 字段为 1：2026-12-20 已在目标
+  `6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k` 真机上验证
+  root-shell 链与最小 FinaSU late-load 链。证据见
+  [2026-12-20-fina-lateload-success.txt](evidence/2026-12-20-fina-lateload-success.txt)。
 - 运行过程中若在写 #1/#2（尚无 kprobe verifier）出现 reclaim miss，可能
   panic；写 #3 起 verifier 会安全放弃 miss 并重试。
 - **late-load 与 64 位热指针。** 2026-12-20 的真机日志显示，核心链已经成功

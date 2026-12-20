@@ -4,7 +4,7 @@
   "release": "6.12.81-android16-6-g84df9a467c3b-abogki592481371-4k",
   "arch": "aarch64",
   "label": "Android16 6.12.81 g84df9a abogki592481371 (boot.img)",
-  "verified": 0,
+  "verified": 1,
   "static_verified": 1,
   "page_size": 4096,
   "slide_align": "0x200000",
