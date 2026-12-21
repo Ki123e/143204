@@ -1,0 +1,63 @@
+name: build-143466-app
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install platform and build-tools
+        run: |
+          set -euo pipefail
+          yes | sdkmanager --licenses >/dev/null 2>&1 || true
+          sdkmanager "platforms;android-37.0" "build-tools;36.0.0"
+          ls -l "$ANDROID_HOME/build-tools/36.0.0/aapt2" "$ANDROID_HOME/platforms/android-37.0/android.jar"
+
+      - name: Build 143466 APK
+        run: |
+          set -euo pipefail
+          export SD="$ANDROID_HOME"
+          export BT="$ANDROID_HOME/build-tools/36.0.0"
+          export AJ="$ANDROID_HOME/platforms/android-37.0/android.jar"
+          export AAPT2="$BT/aapt2"
+          export ZIPALIGN="$BT/zipalign"
+          export APKSIGNER_JAR="$BT/lib/apksigner.jar"
+          export JAVAC="$JAVA_HOME/bin/javac"
+          export JAVA="$JAVA_HOME/bin/java"
+          chmod +x app-143466/build.sh app-143466/assets/run.sh app-143466/assets/stage.sh
+          (cd app-143466 && bash build.sh)
+          sha256sum app-143466/143466root.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging app-143466/143466root.apk | head -5 || true
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: 143466-root-apk
+          path: app-143466/143466root.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Summary
+        run: |
+          echo "## 143466 temporary root APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "APK: app-143466/143466root.apk" >> "$GITHUB_STEP_SUMMARY"
+          sha256sum app-143466/143466root.apk >> "$GITHUB_STEP_SUMMARY"
